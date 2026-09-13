@@ -6,6 +6,8 @@ evidence limits, next steps, and dated notes here.
 
 ## Current trackers
 
+- [Offline upmix](offline-upmix-status.md)：48 kHz stereo→5.1.2离线设计、候选算法、Logic导入与试听验收。
+
 | File | Scope |
 | --- | --- |
 | `wasapi-anomaly-status.md` | Windows WASAPI shared/exclusive/stability-mode behavior, output switching, recovery, submitted PCM, and endpoint-output anomaly evidence. |
