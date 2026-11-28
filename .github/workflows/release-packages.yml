@@ -62,7 +62,12 @@ jobs:
             & (Join-Path $bundle $tool) -version
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          $app = Start-Process (Join-Path $bundle 'AudioPlayer.exe') -ArgumentList '--version' -Wait -PassThru
+          $env:QT_COMMAND_LINE_PARSER_NO_GUI_MESSAGE_BOXES = '1'
+          $app = Start-Process (Join-Path $bundle 'AudioPlayer.exe') -ArgumentList '--quit-after-ms', '500' -PassThru
+          if (!$app.WaitForExit(20000)) {
+            $app.Kill()
+            throw 'Bundled AudioPlayer did not exit within 20 seconds'
+          }
           if ($app.ExitCode -ne 0) { throw "Bundled AudioPlayer exited with $($app.ExitCode)" }
           Set-Content (Join-Path $bundle 'BUILD-COMMIT.txt') $env:GITHUB_SHA
           Compress-Archive -Path "$bundle/*" -DestinationPath "AudioPlayer-windows-x64-$env:GITHUB_SHA.zip"
@@ -109,7 +114,7 @@ jobs:
           unset LD_LIBRARY_PATH QT_PLUGIN_PATH QT_QPA_PLATFORM_PLUGIN_PATH
           package/bin/ffmpeg -version
           package/bin/ffprobe -version
-          QT_QPA_PLATFORM=xcb xvfb-run -a package/bin/AudioPlayer --version
+          QT_QPA_PLATFORM=xcb timeout 20s xvfb-run -a package/bin/AudioPlayer --quit-after-ms 500
           printf '%s\n' "$GITHUB_SHA" > package/BUILD-COMMIT.txt
           tar -czf "AudioPlayer-ubuntu-x64-$GITHUB_SHA.tar.gz" -C package .
       - name: Upload Ubuntu package
