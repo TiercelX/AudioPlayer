@@ -9,6 +9,12 @@ workflow rules in `AGENTS.md` and `docs/dev/*.md`.
 - Release packages use the FFmpeg and Qt versions in `versions/`.
   Windows installs Qt Base and Qt Multimedia from Qt's MSVC x64 index
   and verifies each SDK archive against its upstream SHA-256 checksum.
+- [Passing cloud run](https://github.com/TiercelX/AudioPlayer/actions/runs/46202714737)
+  built and uploaded Windows and Ubuntu x64 packages from `ce33fce`.
+  Both passed `AudioPlayerTests` and the packaged startup/shutdown check.
+  The application uses its FFmpeg 9.1 audio core. The Ubuntu SDK's optional
+  Qt Multimedia backend reports its separately bundled FFmpeg 9.0.2.
+  Physical audio output remains unverified.
 - [Check stable build dependencies](../../.github/workflows/dependency-updates.yml)
   checks stable upstream tags weekly and proposes changes to the version
   files in a pull request. The workflow runs from the default branch and
