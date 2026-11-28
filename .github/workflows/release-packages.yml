@@ -8,6 +8,7 @@ on:
       - .github/workflows/release-packages.yml
       - .github/actions/install-qt/**
       - scripts/install-ci-qt-windows.ps1
+      - scripts/build-ffmpeg-audio-core*
       - versions/**
   pull_request:
     branches: [main]
