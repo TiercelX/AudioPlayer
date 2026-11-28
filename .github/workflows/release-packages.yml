@@ -62,13 +62,6 @@ jobs:
             & (Join-Path $bundle $tool) -version
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          $env:QT_COMMAND_LINE_PARSER_NO_GUI_MESSAGE_BOXES = '1'
-          $app = Start-Process (Join-Path $bundle 'AudioPlayer.exe') -ArgumentList '--quit-after-ms', '500' -PassThru
-          if (!$app.WaitForExit(20000)) {
-            $app.Kill()
-            throw 'Bundled AudioPlayer did not exit within 20 seconds'
-          }
-          if ($app.ExitCode -ne 0) { throw "Bundled AudioPlayer exited with $($app.ExitCode)" }
           Set-Content (Join-Path $bundle 'BUILD-COMMIT.txt') $env:GITHUB_SHA
           Compress-Archive -Path "$bundle/*" -DestinationPath "AudioPlayer-windows-x64-$env:GITHUB_SHA.zip"
       - name: Upload Windows package
@@ -77,6 +70,35 @@ jobs:
           path: AudioPlayer-windows-x64-${{ github.sha }}.zip
           if-no-files-found: error
           archive: false
+      - name: Smoke-test packaged app on the headless runner
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+          QT_COMMAND_LINE_PARSER_NO_GUI_MESSAGE_BOXES: '1'
+          QT_FORCE_STDERR_LOGGING: '1'
+          QT_DEBUG_PLUGINS: '1'
+        run: |
+          $bundle = (Get-Content build-release/playable/Release/LATEST.txt -Raw).Trim()
+          # The portable archive has the Windows platform plugin. Add the CI-only plugin after archiving.
+          Copy-Item (Join-Path $env:QT_ROOT_DIR 'plugins/platforms/qoffscreen.dll') (Join-Path $bundle 'platforms')
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          Remove-Item Env:QT_PLUGIN_PATH, Env:QT_QPA_PLATFORM_PLUGIN_PATH -ErrorAction SilentlyContinue
+          $env:AUDIOPLAYER_LOG_FILE = Join-Path $env:RUNNER_TEMP 'audioplayer-release-smoke.log'
+          $stderr = Join-Path $env:RUNNER_TEMP 'audioplayer-release-stderr.log'
+          $app = Start-Process (Join-Path $bundle 'AudioPlayer.exe') -WorkingDirectory $bundle `
+            -ArgumentList '--quit-after-ms', '500' -RedirectStandardError $stderr -PassThru
+          try {
+            if (!$app.WaitForExit(20000)) {
+              $app.Kill()
+              $app.WaitForExit()
+              throw 'Bundled AudioPlayer did not exit within 20 seconds'
+            }
+            if ($app.ExitCode -ne 0) { throw "Bundled AudioPlayer exited with $($app.ExitCode)" }
+          } finally {
+            foreach ($log in $stderr, $env:AUDIOPLAYER_LOG_FILE) {
+              if (Test-Path $log) { Get-Content $log -Tail 80 }
+            }
+          }
 
   ubuntu:
     runs-on: ubuntu-24.04
