@@ -1,0 +1,70 @@
+name: Cloud build and tests
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 30
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v6
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.10.2'
+          arch: win64_msvc2022_64
+          modules: qtmultimedia
+      - name: Configure diagnostic build
+        shell: pwsh
+        run: |
+          cmake -S . -B build-ci -G 'Visual Studio 18 2026' -A x64 `
+            "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR" `
+            -DAUDIOPLAYER_REQUIRE_FFMPEG_AUDIO_CORE=OFF `
+            -DAUDIOPLAYER_REQUIRE_LIBAV_DECODER=OFF
+      - name: Build app and tests
+        run: cmake --build build-ci --config Debug --parallel --target AudioPlayer AudioPlayerTests
+      - name: Run unit tests
+        run: ctest --test-dir build-ci -C Debug --output-on-failure --no-tests=error -R '^AudioPlayerTests$'
+      - name: Check report schema
+        run: ./scripts/test-harness-reports.ps1 -SelfTest
+      - name: Upload test logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-test-logs
+          path: |
+            build-ci/test-trace.txt
+            build-ci/Testing/Temporary/*.log
+
+  ubuntu:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build pkg-config qt6-base-dev qt6-multimedia-dev libasound2-dev ffmpeg
+      - name: Configure diagnostic build
+        run: cmake -S . -B build-ci -G Ninja -DCMAKE_BUILD_TYPE=Debug
+      - name: Build app and tests
+        run: cmake --build build-ci --parallel 2 --target AudioPlayer AudioPlayerTests
+      - name: Run unit tests
+        run: ctest --test-dir build-ci --output-on-failure --no-tests=error -R '^AudioPlayerTests$'
+      - name: Upload test logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ubuntu-test-logs
+          path: |
+            build-ci/test-trace.txt
+            build-ci/Testing/Temporary/*.log
