@@ -532,7 +532,7 @@ if ($RunBuild) {
         $SourceDir = [System.Environment]::GetEnvironmentVariable("AUDIOPLAYER_FFMPEG_SOURCE_DIR")
     }
     if ([string]::IsNullOrWhiteSpace($SourceDir)) {
-        $SourceDir = Join-Path $buildRoot "ffmpeg-src"
+        $SourceDir = Join-Path $buildRoot "ffmpeg-src-$script:FfmpegVersion"
     } elseif (-not [System.IO.Path]::IsPathRooted($SourceDir)) {
         $SourceDir = Join-Path $repoRoot $SourceDir
     }

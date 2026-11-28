@@ -111,7 +111,8 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libasound2-dev libgl1-mesa-dev libpulse0 libxcb-cursor0 nasm ninja-build patchelf pkg-config xauth xvfb
+          sudo apt-get install -y libasound2-dev libgl1-mesa-dev libpulse0 libxcb-cursor0 \
+            libva2 libva-drm2 libva-x11-2 nasm ninja-build patchelf pkg-config xauth xvfb
       - uses: ./.github/actions/install-qt
       - name: Build FFmpeg audio core
         run: JOBS=2 bash scripts/build-ffmpeg-audio-core-linux.sh

@@ -170,6 +170,8 @@ The PowerShell wrapper imports the MSVC environment, generates MSYS2 wrapper scr
 
 When `-RunBuild` is used:
 
+- The default source directory includes the pinned FFmpeg version so source
+  checkouts from earlier builds can coexist with the current one.
 - The script checks that `make`, `nasm`, and `pkgconf` are available in MSYS2 before starting a long build.
 - It writes a small build stamp under the target prefix.
 - If the generated profile script has not changed and the expected output binaries already exist, the script prints `buildSkipped:<prefix>` and avoids a full rebuild.

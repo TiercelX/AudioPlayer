@@ -13,7 +13,7 @@ workflow rules in `AGENTS.md` and `docs/dev/*.md`.
   checks stable upstream tags weekly and proposes changes to the version
   files in a pull request. The workflow runs from the default branch and
   requires the repository to allow GitHub Actions to create pull requests.
-  The Release test package workflow builds both platforms for version PRs.
+  It dispatches the two-platform Release check on any new proposal commit.
 
 ## Status refresh: 2026-11-29 (Release test packages)
 

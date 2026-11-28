@@ -6,6 +6,7 @@ on:
     - cron: '23 3 * * 1'
 
 permissions:
+  actions: write
   contents: write
   pull-requests: write
 
@@ -23,6 +24,7 @@ jobs:
         shell: bash
         run: bash scripts/update-ci-dependencies.sh | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Propose a version update
+        id: proposal
         uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8
         with:
           branch: automation/dependency-versions
@@ -33,3 +35,8 @@ jobs:
           body: |
             Updates the pinned build dependencies to newer stable upstream tags.
             The Windows and Ubuntu Release test packages validate the proposed pins.
+      - name: Run Release checks on the proposed commit
+        if: steps.proposal.outputs.pull-request-operation == 'created' || steps.proposal.outputs.pull-request-operation == 'updated'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run release-packages.yml --ref automation/dependency-versions
