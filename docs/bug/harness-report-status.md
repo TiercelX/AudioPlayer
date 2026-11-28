@@ -17,6 +17,19 @@ workflow rules in `AGENTS.md` and `docs/dev/*.md`.
 - The package jobs run the Release unit tests and check the packaged app and
   FFmpeg tools for startup. Actual WASAPI and ALSA playback require a separate
   device test.
+- [Passing cloud run](https://github.com/TiercelX/AudioPlayer/actions/runs/46200796110)
+  built and uploaded both x64 packages from `b40dd67` with Qt 6.10.2 and
+  FFmpeg 9.0.1. Both passed the `AudioPlayerTests` CTest target and the
+  `--quit-after-ms 500` startup check. The Ubuntu smoke used Xvfb with XCB.
+  The Windows smoke used a test-only Qt offscreen plugin after archiving,
+  following a timeout with the native platform plugin in an earlier run.
+- A local Debian 13 candidate build with Qt 6.12.1 and FFmpeg 9.1 passed
+  `AudioPlayerTests` and offscreen startup. The candidate FFmpeg tools
+  probed and decoded generated FLAC, ALAC, and plain E-AC-3 samples to PCM.
+  The Windows MSVC x64 Qt and Qt Multimedia packages were present in the
+  Qt 6.12.1 toolchain-specific index. An aqt 3.3.0 dry run queried the
+  generic index and returned HTTP 404. The Windows upgrade and device
+  playback remain unverified.
 
 ## Status refresh: 2026-11-29 (Windows and Ubuntu cloud CI)
 
