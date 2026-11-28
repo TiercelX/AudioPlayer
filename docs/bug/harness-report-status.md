@@ -4,6 +4,20 @@ This file tracks smoke/regression/loopback harness reports, evidence bundles,
 report schema, result contracts, and automation reliability. Keep durable
 workflow rules in `AGENTS.md` and `docs/dev/*.md`.
 
+## Status refresh: 2026-11-29 (Windows and Ubuntu cloud CI)
+
+- [First cloud run](https://github.com/TiercelX/AudioPlayer/actions/runs/46181853183)
+  passed on Windows Server 2025 with VS 2026 and on Ubuntu 26.04.
+- Both jobs built `AudioPlayer` and `AudioPlayerTests` in Debug and passed
+  `ctest --test-dir build-ci --output-on-failure --no-tests=error -R '^AudioPlayerTests$'`
+  (Windows also used `-C Debug`). Windows passed
+  `scripts/test-harness-reports.ps1 -SelfTest`.
+- The `windows-test-logs` and `ubuntu-test-logs` artifacts contain
+  `build-ci/test-trace.txt` and CTest logs.
+- This diagnostic run covers clean builds and the selected unit-test target.
+  Distribution builds with self-built FFmpeg/libav and actual device playback
+  remain unverified by this workflow.
+
 ## Status refresh: 2026-09-01 (FFmpeg 9.0.1 audio-core build and validation)
 
 - The self-built audio-core target is now pinned to FFmpeg `9.0.1` in both
