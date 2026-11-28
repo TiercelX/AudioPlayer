@@ -169,8 +169,8 @@ set(AUDIOPLAYER_FFMPEG_AUDIO_CORE_ROOT
     "Self-built FFmpeg audio-core runtime used for bundled tools and in-process decoding.")
 set(AUDIOPLAYER_LIBAV_DECODER_AVAILABLE OFF)
 set(AUDIOPLAYER_AUDIO_CORE_REQUIRED_TOOLS
-    "${AUDIOPLAYER_FFMPEG_AUDIO_CORE_ROOT}/bin/ffmpeg.exe"
-    "${AUDIOPLAYER_FFMPEG_AUDIO_CORE_ROOT}/bin/ffprobe.exe"
+    "${AUDIOPLAYER_FFMPEG_AUDIO_CORE_ROOT}/bin/ffmpeg${CMAKE_EXECUTABLE_SUFFIX}"
+    "${AUDIOPLAYER_FFMPEG_AUDIO_CORE_ROOT}/bin/ffprobe${CMAKE_EXECUTABLE_SUFFIX}"
 )
 set(AUDIOPLAYER_AUDIO_CORE_MISSING_TOOLS "")
 foreach(audio_core_required_file IN LISTS AUDIOPLAYER_AUDIO_CORE_REQUIRED_TOOLS)
@@ -184,8 +184,8 @@ if(AUDIOPLAYER_REQUIRE_FFMPEG_AUDIO_CORE AND AUDIOPLAYER_AUDIO_CORE_MISSING_TOOL
     message(FATAL_ERROR
         "AUDIOPLAYER_REQUIRE_FFMPEG_AUDIO_CORE is ON, but the self-built FFmpeg audio-core tools are incomplete under "
         "${AUDIOPLAYER_FFMPEG_AUDIO_CORE_ROOT}:\n  ${AUDIOPLAYER_AUDIO_CORE_MISSING_TEXT}\n"
-        "Run scripts/build-ffmpeg-audio-core.ps1 -Profile runtime-with-ffprobe -Toolchain msvc -RunBuild, "
-        "or set AUDIOPLAYER_FFMPEG_AUDIO_CORE_ROOT to a complete self-built runtime root.")
+        "Build the audio core for this platform and set AUDIOPLAYER_FFMPEG_AUDIO_CORE_ROOT "
+        "to the complete runtime root. See FFMPEG_AUDIO_CORE.md.")
 endif()
 
 set(AUDIOPLAYER_LIBAV_DECODER_LIBRARIES)
@@ -233,7 +233,7 @@ if(AUDIOPLAYER_LIBAV_DECODER_MISSING)
         message(FATAL_ERROR
             "AUDIOPLAYER_REQUIRE_LIBAV_DECODER is ON, but the self-built FFmpeg audio-core libav decoder is incomplete under "
             "${AUDIOPLAYER_FFMPEG_AUDIO_CORE_ROOT}:\n  ${AUDIOPLAYER_LIBAV_DECODER_MISSING_TEXT}\n"
-            "Run scripts/build-ffmpeg-audio-core.ps1 -Profile runtime-with-ffprobe -Toolchain msvc -RunBuild, "
+            "Build the audio core for this platform (see FFMPEG_AUDIO_CORE.md), "
             "or configure with -DAUDIOPLAYER_REQUIRE_LIBAV_DECODER=OFF to allow the ffmpeg CLI fallback.")
     else()
         message(WARNING "In-process libav decoder disabled because the self-built FFmpeg audio-core libav files are incomplete.")
@@ -1593,7 +1593,7 @@ if(AUDIOPLAYER_REQUIRE_FFMPEG_AUDIO_CORE)
     string(REPLACE "." "[.]" audio_core_required_version_regex
         "${AUDIOPLAYER_FFMPEG_AUDIO_CORE_VERSION}")
     foreach(audio_core_tool_name ffmpeg ffprobe)
-        set(audio_core_tool_path "${AUDIOPLAYER_FFMPEG_AUDIO_CORE_ROOT}/bin/${audio_core_tool_name}.exe")
+        set(audio_core_tool_path "${AUDIOPLAYER_FFMPEG_AUDIO_CORE_ROOT}/bin/${audio_core_tool_name}${CMAKE_EXECUTABLE_SUFFIX}")
         execute_process(
             COMMAND "${audio_core_tool_path}" -version
             OUTPUT_VARIABLE audio_core_version_output
@@ -1604,7 +1604,7 @@ if(AUDIOPLAYER_REQUIRE_FFMPEG_AUDIO_CORE)
         if(NOT audio_core_version_result EQUAL 0 OR
            NOT audio_core_version_output MATCHES "(ffmpeg|ffprobe)[ \\t]+version[ \\t]+n?${audio_core_required_version_regex}([ \\t-]|$)")
             message(FATAL_ERROR
-                "Bundled self-built ${audio_core_tool_name}.exe must report FFmpeg ${AUDIOPLAYER_FFMPEG_AUDIO_CORE_VERSION}; "
+                "Bundled self-built ${audio_core_tool_name}${CMAKE_EXECUTABLE_SUFFIX} must report FFmpeg ${AUDIOPLAYER_FFMPEG_AUDIO_CORE_VERSION}; "
                 "got: ${audio_core_version_output}")
         endif()
     endforeach()

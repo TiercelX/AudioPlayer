@@ -4,6 +4,20 @@ This file tracks smoke/regression/loopback harness reports, evidence bundles,
 report schema, result contracts, and automation reliability. Keep durable
 workflow rules in `AGENTS.md` and `docs/dev/*.md`.
 
+## Status refresh: 2026-11-29 (Release test packages)
+
+- [Release test packages](../../.github/workflows/release-packages.yml) builds a
+  committed revision with the pinned FFmpeg audio core and in-process libav.
+  Pushes that change the workflow trigger it for validation. The Actions tab
+  supports manual runs once the workflow is on the default branch.
+- Download the Windows x64 ZIP or Ubuntu x64 tarball from the workflow run's
+  artifacts. The archive name and `BUILD-COMMIT.txt` identify the source SHA.
+  Launch `AudioPlayer.exe` on Windows or `bin/AudioPlayer` on Ubuntu after
+  extraction. The Ubuntu runner is 24.04 and uses Qt's CMake deployment script.
+- The package jobs run the Release unit tests and check the packaged app and
+  FFmpeg tools for startup. Actual WASAPI and ALSA playback require a separate
+  device test.
+
 ## Status refresh: 2026-11-29 (Windows and Ubuntu cloud CI)
 
 - [First cloud run](https://github.com/TiercelX/AudioPlayer/actions/runs/46181853183)
