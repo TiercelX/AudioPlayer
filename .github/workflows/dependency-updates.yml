@@ -1,0 +1,35 @@
+name: Check stable build dependencies
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 3 * * 1'
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency: propose-build-dependency-updates
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: Check upstream stable tags
+        shell: bash
+        run: bash scripts/update-ci-dependencies.sh | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Propose a version update
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8
+        with:
+          branch: automation/dependency-versions
+          delete-branch: true
+          add-paths: versions/
+          commit-message: Update stable FFmpeg and Qt pins
+          title: Update stable FFmpeg and Qt pins
+          body: |
+            Updates the pinned build dependencies to newer stable upstream tags.
+            The Windows and Ubuntu Release test packages validate the proposed pins.

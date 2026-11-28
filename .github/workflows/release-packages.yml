@@ -3,9 +3,16 @@ name: Release test packages
 on:
   workflow_dispatch:
   push:
-    branches: ['**']
+    branches: ['**', '!automation/dependency-versions']
     paths:
       - .github/workflows/release-packages.yml
+      - .github/actions/install-qt/**
+      - scripts/install-ci-qt-windows.ps1
+      - versions/**
+  pull_request:
+    branches: [main]
+    paths:
+      - versions/**
 
 permissions:
   contents: read
@@ -16,11 +23,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
-      - uses: jurplel/install-qt-action@v4
-        with:
-          version: '6.10.2'
-          arch: win64_msvc2022_64
-          modules: qtmultimedia
+      - uses: ./.github/actions/install-qt
       - uses: msys2/setup-msys2@v2
         id: msys2
         with:
@@ -109,10 +112,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libasound2-dev libgl1-mesa-dev libpulse0 libxcb-cursor0 nasm ninja-build patchelf pkg-config xauth xvfb
-      - uses: jurplel/install-qt-action@v4
-        with:
-          version: '6.10.2'
-          modules: qtmultimedia
+      - uses: ./.github/actions/install-qt
       - name: Build FFmpeg audio core
         run: JOBS=2 bash scripts/build-ffmpeg-audio-core-linux.sh
       - name: Build and deploy Release

@@ -1,6 +1,7 @@
 # FFmpeg Audio-Core Profile
 
-This project currently targets a slim `audio-core` FFmpeg 9.0.1 profile for distribution builds.
+Distribution builds use the slim `audio-core` profile at the FFmpeg version
+pinned in [versions/ffmpeg.txt](versions/ffmpeg.txt).
 
 ## Guaranteed playback scope
 
@@ -49,9 +50,9 @@ They may still work with larger FFmpeg builds, but the project should not promis
   - `lib\avcodec.lib`
   - `lib\avutil.lib`
   - `lib\swresample.lib`
-- Both bundled tools must report FFmpeg `9.0.1` (the tag build may print
-  `n9.0.1`); the app build rejects a stale or full-build executable under the
-  audio-core root.
+- Both bundled tools must report the pinned FFmpeg version. The tag build may
+  prefix the version with `n`. The app build rejects a stale or full-build
+  executable under the audio-core root.
 - `scripts/build-app.ps1` fails before CMake configure when that file set is
   incomplete. Pass `-FfmpegAudioCoreRoot <root>` only to point at another
   complete self-built audio-core root.

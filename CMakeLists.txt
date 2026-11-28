@@ -1,7 +1,8 @@
 cmake_minimum_required(VERSION 3.19)
 project(AudioPlayer LANGUAGES CXX)
 
-set(AUDIOPLAYER_FFMPEG_AUDIO_CORE_VERSION "9.0.1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/versions/ffmpeg.txt"
+    AUDIOPLAYER_FFMPEG_AUDIO_CORE_VERSION LIMIT_COUNT 1)
 set(AUDIOPLAYER_DEPLOY_FFMPEG_EXECUTABLE "" CACHE STRING
     "Path to the self-built audio-core ffmpeg executable bundled into playable builds. Leave empty to use AUDIOPLAYER_FFMPEG_AUDIO_CORE_ROOT/bin/ffmpeg.exe.")
 set(AUDIOPLAYER_DEPLOY_FFPROBE_EXECUTABLE "" CACHE STRING

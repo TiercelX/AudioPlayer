@@ -4,6 +4,17 @@ This file tracks smoke/regression/loopback harness reports, evidence bundles,
 report schema, result contracts, and automation reliability. Keep durable
 workflow rules in `AGENTS.md` and `docs/dev/*.md`.
 
+## Status refresh: 2026-11-29 (FFmpeg 9.1 and Qt 6.12.1 pins)
+
+- Release packages use the FFmpeg and Qt versions in `versions/`.
+  Windows installs Qt Base and Qt Multimedia from Qt's MSVC x64 index
+  and verifies each SDK archive against its upstream SHA-256 checksum.
+- [Check stable build dependencies](../../.github/workflows/dependency-updates.yml)
+  checks stable upstream tags weekly and proposes changes to the version
+  files in a pull request. The workflow runs from the default branch and
+  requires the repository to allow GitHub Actions to create pull requests.
+  The Release test package workflow builds both platforms for version PRs.
+
 ## Status refresh: 2026-11-29 (Release test packages)
 
 - [Release test packages](../../.github/workflows/release-packages.yml) builds a

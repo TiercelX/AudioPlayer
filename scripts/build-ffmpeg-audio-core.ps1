@@ -18,7 +18,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$script:FfmpegVersion = "9.0.1"
+$script:FfmpegVersion = (Get-Content (Join-Path $PSScriptRoot "../versions/ffmpeg.txt") -Raw).Trim()
 
 function Convert-ToBashPath {
     param(
