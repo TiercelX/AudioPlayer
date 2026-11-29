@@ -17,9 +17,13 @@ LinuxAlsaAudioPlayer::LinuxAlsaAudioPlayer(QObject *parent)
     , m_mediaDevices(new QMediaDevices(this))
     , m_outputDeviceChangeTimer(new QTimer(this))
 #ifdef AUDIOPLAYER_LIBAV_DECODER
-    , m_libavSeekDecoderWorker(new LibavSeekDecoderWorker)
+    , m_libavSeekDecoderWorker(new LibavSeekDecoderWorker(this))
 #endif
 {
+#ifdef AUDIOPLAYER_LIBAV_DECODER
+    connect(m_libavSeekDecoderWorker, &LibavSeekDecoderWorker::errorOccurred,
+            this, &LinuxAlsaAudioPlayer::handleDecoderError, Qt::QueuedConnection);
+#endif
     m_outputDeviceChangeTimer->setSingleShot(true);
     m_outputDeviceChangeTimer->setInterval(500);
 
@@ -34,7 +38,6 @@ LinuxAlsaAudioPlayer::~LinuxAlsaAudioPlayer()
 {
     teardownPipeline();
     delete m_pcmSeekCache;
-    closeAlsaDevice();
 }
 
 AudioPlayerBackend::BackendId LinuxAlsaAudioPlayer::backendId() const
@@ -98,14 +101,14 @@ void LinuxAlsaAudioPlayer::setSource(const QString &filePath,
                           .arg(sourceSampleRate)
                           .arg(sourceBitDepth));
 
-    if (m_pcmSeekCache) {
-        delete m_pcmSeekCache;
-        m_pcmSeekCache = nullptr;
-    }
-
     if (m_playbackState != PlaybackState::Stopped) {
         teardownPipeline();
     }
+#ifdef AUDIOPLAYER_LIBAV_DECODER
+    m_libavSeekDecoderWorker->setSeekCache(nullptr);
+#endif
+    delete m_pcmSeekCache;
+    m_pcmSeekCache = nullptr;
 }
 
 QString LinuxAlsaAudioPlayer::source() const

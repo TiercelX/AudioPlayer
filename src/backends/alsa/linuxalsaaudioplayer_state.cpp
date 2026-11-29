@@ -147,6 +147,8 @@ void LinuxAlsaAudioPlayer::handleDecoderError(int sessionId, const QString &mess
                                  {QStringLiteral("sessionId"), sessionId},
                                  {QStringLiteral("message"), message},
                              });
+    teardownPipeline();
+    setPlaybackState(PlaybackState::Stopped);
     emit errorOccurred(PlaybackError::DecoderError, message);
 }
 
@@ -159,19 +161,13 @@ void LinuxAlsaAudioPlayer::handleDecoderFinished(int sessionId, int exitCode, in
         return;
     }
 
-    m_decoderFinished = true;
-
     PlayerLogger::log(QStringLiteral("alsa"),
                       QStringLiteral("decoderFinished session=%1 exitCode=%2")
                           .arg(sessionId)
                           .arg(exitCode));
 
     if (exitCode != 0) {
-        if (m_buffer) {
-            m_buffer->setEndOfStream(true);
-        }
-        emit errorOccurred(PlaybackError::DecoderError,
-                           tr("FFmpeg decoder exited with code %1").arg(exitCode));
+        handleDecoderError(sessionId, tr("FFmpeg decoder exited with code %1").arg(exitCode));
         return;
     }
 
@@ -215,10 +211,8 @@ void LinuxAlsaAudioPlayer::stopDecoderWorker(bool waitForFinished)
             worker->stopDecoding(waitForFinished);
         }, Qt::BlockingQueuedConnection);
     }
-    if (m_libavSeekDecoderWorker && m_decoderThread) {
-        QMetaObject::invokeMethod(m_libavSeekDecoderWorker, [worker = m_libavSeekDecoderWorker, waitForFinished]() {
-            worker->stopDecoding(waitForFinished);
-        }, Qt::BlockingQueuedConnection);
+    if (m_libavSeekDecoderWorker) {
+        m_libavSeekDecoderWorker->stopDecoding(waitForFinished);
     }
 }
 
@@ -257,14 +251,14 @@ void LinuxAlsaAudioPlayer::teardownPipeline()
         delete m_decoderThread;
         m_decoderThread = nullptr;
         m_decoderWorker = nullptr;
-        m_libavSeekDecoderWorker = nullptr;
     }
 
     clearBufferDevice();
+    closeAlsaDevice();
 
+    m_decoderSessionId++;
     m_bufferGeneration++;
     m_audioStarted = false;
-    m_decoderFinished = false;
     m_tearingDown = false;
 }
 
@@ -328,18 +322,8 @@ bool LinuxAlsaAudioPlayer::seekWhilePlaying(qint64 positionMs)
                           .arg(positionMs)
                           .arg(m_decoderSessionId));
 
+    m_outputWorker->stop();
     snd_pcm_drop(m_pcmHandle);
-
-    if (!reconfigureAlsaDevice()) {
-        PlayerLogger::log(QStringLiteral("alsa"),
-                          QStringLiteral("seekWhilePlaying reconfigure failed, falling back to teardown"));
-        return false;
-    }
-
-    if (m_outputWorker) {
-        m_outputWorker->stop();
-        QThread::msleep(20);
-    }
 
     if (m_outputThread) {
         m_outputThread->quit();
@@ -349,7 +333,15 @@ bool LinuxAlsaAudioPlayer::seekWhilePlaying(qint64 positionMs)
         m_outputWorker = nullptr;
     }
 
-    stopDecoderWorker(false);
+    if (!reconfigureAlsaDevice()) {
+        PlayerLogger::log(QStringLiteral("alsa"),
+                          QStringLiteral("seekWhilePlaying reconfigure failed, falling back to teardown"));
+        return false;
+    }
+
+    if (!m_libavSeekDecoderWorker) {
+        stopDecoderWorker(false);
+    }
     if (m_decoderThread) {
         m_decoderThread->quit();
         m_decoderThread->wait(500);
@@ -411,17 +403,17 @@ bool LinuxAlsaAudioPlayer::seekWhilePlaying(qint64 positionMs)
                 }
             });
 
-    connect(m_outputWorker, &AlsaOutputWorker::finished,
-            this, [this]() {
-                if (m_decoderFinished) {
+    connect(m_outputWorker, &AlsaOutputWorker::drained, this,
+            [this](int sessionId, quint64 generation) {
+                if (sessionId == m_decoderSessionId && generation == m_bufferGeneration) {
                     finalizePlayback();
                 }
             });
 
+    connect(m_outputThread, &QThread::finished, m_outputWorker, &QObject::deleteLater);
     connect(m_outputThread, &QThread::started, m_outputWorker, &AlsaOutputWorker::start);
     m_outputThread->start();
 
-    m_decoderFinished = false;
 
     if (m_libavSeekDecoderWorker) {
         m_libavSeekDecoderWorker->seekTo(
@@ -514,6 +506,10 @@ void LinuxAlsaAudioPlayer::startPipeline(qint64 startPositionMs,
                           .arg(startPositionMs)
                           .arg(pipelineStartupProfileName(profile)));
 
+    if (m_outputThread || m_decoderThread) {
+        teardownPipeline();
+    }
+
     m_decoderSessionId++;
     m_bufferGeneration++;
 
@@ -523,62 +519,57 @@ void LinuxAlsaAudioPlayer::startPipeline(qint64 startPositionMs,
     }
 
     bool exclusive = m_exclusiveModeEnabled && deviceId.startsWith(QStringLiteral("hw:"));
-    const bool canReuseDevice = profile == PipelineStartupProfile::SeekResume && m_pcmHandle;
-    if (canReuseDevice) {
-        snd_pcm_drop(m_pcmHandle);
+    QString openError;
+    const bool tryExclusiveFallback = m_exclusiveModeEnabled;
+    m_pcmHandle = openAlsaDevice(deviceId, exclusive, openError);
+    if (!m_pcmHandle && tryExclusiveFallback) {
+        const QString plugDevice = deviceId.startsWith(QStringLiteral("hw:"))
+            ? QStringLiteral("plughw:") + deviceId.mid(3)
+            : QStringLiteral("plughw:0");
+        exclusive = false;
+        if (plugDevice != deviceId) {
+            deviceId = plugDevice;
+            m_pcmHandle = openAlsaDevice(deviceId, false, openError);
+        }
+        if (!m_pcmHandle && deviceId != QStringLiteral("default")) {
+            deviceId = QStringLiteral("default");
+            m_pcmHandle = openAlsaDevice(deviceId, false, openError);
+        }
+    }
+    if (!m_pcmHandle) {
+        setPlaybackState(PlaybackState::Stopped);
+        emit errorOccurred(PlaybackError::DeviceNotFound, openError);
+        return;
     }
 
-    if (!canReuseDevice || !reconfigureAlsaDevice()) {
+    const auto format = AlsaFormatNegotiator::negotiate(
+        m_pcmHandle, m_sourceSampleRate, m_sourceBitDepth,
+        m_sourceChannelCount, exclusive, m_exactPlaybackEnabled);
+    if (!format.success) {
         closeAlsaDevice();
-        QString openError;
-        const bool tryExclusiveFallback = m_exclusiveModeEnabled;
-        m_pcmHandle = openAlsaDevice(deviceId, exclusive, openError);
-        if (!m_pcmHandle && tryExclusiveFallback) {
-            const QString plugDevice = deviceId.startsWith(QStringLiteral("hw:"))
-                ? QStringLiteral("plughw:") + deviceId.mid(3)
-                : QStringLiteral("plughw:0");
-            exclusive = false;
-            if (plugDevice != deviceId) {
-                deviceId = plugDevice;
-                m_pcmHandle = openAlsaDevice(deviceId, false, openError);
-            }
-            if (!m_pcmHandle && deviceId != QStringLiteral("default")) {
-                deviceId = QStringLiteral("default");
-                m_pcmHandle = openAlsaDevice(deviceId, false, openError);
-            }
-        }
-        if (!m_pcmHandle) {
-            emit errorOccurred(PlaybackError::DeviceNotFound, openError);
-            return;
-        }
+        setPlaybackState(PlaybackState::Stopped);
+        emit errorOccurred(PlaybackError::FormatNotSupported,
+                           tr("ALSA 输出设备 %1 不支持可用的播放格式。").arg(deviceId));
+        return;
+    }
 
-        const auto format = AlsaFormatNegotiator::negotiate(
-            m_pcmHandle, m_sourceSampleRate, m_sourceBitDepth,
-            m_sourceChannelCount, exclusive, m_exactPlaybackEnabled);
-        if (!format.success) {
-            closeAlsaDevice();
-            emit errorOccurred(PlaybackError::FormatNotSupported,
-                               tr("ALSA 输出设备 %1 不支持可用的播放格式。").arg(deviceId));
-            return;
-        }
-
-        m_alsaFormat = format.alsaFormat;
-        m_outputFormat = format.qtFormat;
-        m_outputPcmFormat = {};
-        m_outputPcmFormat.sampleRate = format.actualRate;
-        m_outputPcmFormat.channelCount = format.actualChannels;
-        m_outputPcmFormat.sampleEncoding = PcmUtils::fromQAudioSampleFormat(format.qtFormat.sampleFormat());
-        if (m_alsaFormat == SND_PCM_FORMAT_S24_3LE) {
-            m_outputPcmFormat.sampleEncoding = PcmSampleEncoding::Int24;
-        }
-        m_outputPcmFormat.validBitsPerSample = AlsaFormatNegotiator::validBitsForFormat(m_alsaFormat);
-        m_decoderPcmFormat = decoderFormatForOutput(m_outputPcmFormat);
-        if (!reconfigureAlsaDevice()) {
-            closeAlsaDevice();
-            emit errorOccurred(PlaybackError::FormatNotSupported,
-                               tr("无法配置 ALSA 输出设备 %1。").arg(deviceId));
-            return;
-        }
+    m_alsaFormat = format.alsaFormat;
+    m_outputFormat = format.qtFormat;
+    m_outputPcmFormat = {};
+    m_outputPcmFormat.sampleRate = format.actualRate;
+    m_outputPcmFormat.channelCount = format.actualChannels;
+    m_outputPcmFormat.sampleEncoding = PcmUtils::fromQAudioSampleFormat(format.qtFormat.sampleFormat());
+    if (m_alsaFormat == SND_PCM_FORMAT_S24_3LE) {
+        m_outputPcmFormat.sampleEncoding = PcmSampleEncoding::Int24;
+    }
+    m_outputPcmFormat.validBitsPerSample = AlsaFormatNegotiator::validBitsForFormat(m_alsaFormat);
+    m_decoderPcmFormat = decoderFormatForOutput(m_outputPcmFormat);
+    if (!reconfigureAlsaDevice()) {
+        closeAlsaDevice();
+        setPlaybackState(PlaybackState::Stopped);
+        emit errorOccurred(PlaybackError::FormatNotSupported,
+                           tr("无法配置 ALSA 输出设备 %1。").arg(deviceId));
+        return;
     }
 
     const QString openedDevice = QString::fromUtf8(snd_pcm_name(m_pcmHandle));
@@ -701,13 +692,14 @@ void LinuxAlsaAudioPlayer::startPipeline(qint64 startPositionMs,
                 }
             });
 
-    connect(m_outputWorker, &AlsaOutputWorker::finished,
-            this, [this]() {
-                if (m_decoderFinished) {
+    connect(m_outputWorker, &AlsaOutputWorker::drained, this,
+            [this](int sessionId, quint64 generation) {
+                if (sessionId == m_decoderSessionId && generation == m_bufferGeneration) {
                     finalizePlayback();
                 }
             });
 
+    connect(m_outputThread, &QThread::finished, m_outputWorker, &QObject::deleteLater);
     connect(m_outputThread, &QThread::started, m_outputWorker, &AlsaOutputWorker::start);
     m_outputThread->start();
 
@@ -803,14 +795,11 @@ void LinuxAlsaAudioPlayer::startPipeline(qint64 startPositionMs,
     };
 
     if (m_libavSeekDecoderWorker) {
-        if (profile == PipelineStartupProfile::SeekResume) {
-            m_libavSeekDecoderWorker->seekTo(
-                m_decoderSessionId, startPositionMs, m_buffer, m_bufferGeneration);
-        } else {
-            m_libavSeekDecoderWorker->startDecoding(
-                m_decoderSessionId, m_sourcePath, startPositionMs,
-                m_buffer, m_decoderPcmFormat);
+        if (!m_libavSeekDecoderWorker->prepareSource(m_sourcePath, m_decoderPcmFormat)) {
+            handleDecoderError(m_decoderSessionId, tr("无法解码音频文件：%1。").arg(m_sourcePath));
+            return;
         }
+        m_libavSeekDecoderWorker->seekTo(m_decoderSessionId, startPositionMs, m_buffer, m_bufferGeneration);
     } else {
         createFfmpegDecoder(startPositionMs);
     }

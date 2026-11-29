@@ -2,6 +2,19 @@
 
 本文件跟踪 Linux ALSA 音频后端的开发进度和已知问题。
 
+## 当前验证：2026-11-29（短文件与自然结束）
+
+- 修复 ALSA 将启动缓冲门槛持续用于播放尾部的问题。输出按完整帧读取，处理短写，并在解码 EOF 后排空 PCM；
+  标记自然结束的信号绑定播放会话和缓冲代次。停止、换源和重建先释放输出，再停止解码并关闭 PCM。
+- PASS：`cmake --build /workspace/scratch/audio-strict-build --parallel 3 --target AudioPlayer AudioPlayerTests`
+  与同构建目录的 `QT_QPA_PLATFORM=offscreen ctest --output-on-failure --no-tests=error -R '^AudioPlayerTests$'`。
+- PASS（虚拟 PCM）：50 ms WAV 在修复前写出 0 字节，修复后写出完整 9600 字节。
+  24 位 WAV 的完整 288000 字节也与源 PCM 一致。两个用例都记录一次自然结束。
+  证据位于 `/workspace/scratch/audio-linux-alsa/{short-before,short-after,packed-after}.json` 及同目录 RAW 文件。
+- PASS（应用操作）：`control-after.json` 记录暂停、恢复、跳转和停止；`invalid-after.json` 对损坏 WAV
+  显示文件无法解码并停止。虚拟输出端点判定仍为 INCONCLUSIVE。
+- 输出刷新能够重建管线，但 `refresh-after.json` 仍判为 FAIL。刷新返回 0 ms，且 ALSA 的日志未满足报告中的切换完成判据。
+
 ## 当前验证：2026-11-29（原生 ALSA 输出）
 
 - Linux 直接使用选中的 ALSA PCM（默认 `default`，独占默认 `hw:0`）协商输出。Qt Multimedia 未枚举设备时，仍能尝试原生 PCM。

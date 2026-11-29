@@ -164,7 +164,6 @@ private:
     int m_decoderSessionId = 0;
     quint64 m_bufferGeneration = 0;
     bool m_audioStarted = false;
-    bool m_decoderFinished = false;
     bool m_tearingDown = false;
 
     bool m_outputRecoveryPending = false;
