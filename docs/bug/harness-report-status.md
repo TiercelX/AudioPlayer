@@ -12,9 +12,10 @@ and dated diagnostic records.
   `python3 scripts/test-linux-playback.py build-ci/AudioPlayer build-linux/ffmpeg-audio-core build-ci/linux-playback-smoke`
   and uploads its app reports, diagnostic logs, and stderr.
 - PASS in Codex Cloud with the strict Debug player. The smoke checks complete
-  PCM and natural completion for 50 ms 16-bit WAV and 24-bit WAV, plus the
-  device-open error for an unavailable default PCM.
-  Local evidence: `/workspace/scratch/audio-linux-smoke/`.
+  PCM and natural completion for 50 ms 16-bit WAV and 24-bit WAV. An
+  unavailable default PCM and corrupt WAV both surface backend errors and
+  report `FAIL`. The app report recognizes the coded automation error format.
+  Local evidence: `/workspace/scratch/audio-linux-smoke/run-lsncolxj/`.
 - The temporary ALSA file PCM captures submitted data locally. Physical
   output remains INCONCLUSIVE.
 

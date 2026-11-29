@@ -521,7 +521,7 @@ void writeDiagnosticReport(const QString &reportPath, bool switchRequestedByCli)
         lastRegexCaptureStringValue(logText,
                                     QStringLiteral("spatialAudioProbe objectFormat index=0 [^\\r\\n]*(rate=[^\\r\\n]+)"));
     const bool automationError =
-        logText.contains(QRegularExpression(QStringLiteral("\\[automation\\].*error message=")));
+        logText.contains(QRegularExpression(QStringLiteral("\\[automation\\].*error (?:code=\\d+ )?message=")));
     const bool systemInvalidationDuringSwitch =
         logText.contains(QStringLiteral("activeOutputSwitch absorbed-output-error"))
         || logText.contains(QStringLiteral("activeOutputSwitch absorbed-output-start-error"));

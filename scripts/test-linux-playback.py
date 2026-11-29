@@ -95,9 +95,21 @@ pcm.!default {{
     source = output / "short-16bit" / "test audio.wav"
     config = 'pcm.!default { type hw; card 99; }\n'
     report, log = run_player(app, source, case_dir, config, environment)
-    if report["playbackStarted"] or "openDevice failed device=default" not in log or "errorReceived code=2 " not in log:
-        raise RuntimeError("unavailable-output: the device-open error was not surfaced")
+    if (report["playbackStarted"] or report["result"] != "FAIL"
+            or not report["backendErrorsOccurred"]
+            or "openDevice failed device=default" not in log):
+        raise RuntimeError("unavailable-output: the device-open error was not reported")
     print("unavailable-output: PASS")
+
+    case_dir = output / "invalid-audio"
+    case_dir.mkdir()
+    source = case_dir / "invalid.wav"
+    source.write_text("not a WAV file", encoding="ascii")
+    config = 'pcm.!default { type null; }\n'
+    report, log = run_player(app, source, case_dir, config, environment)
+    if report["result"] != "FAIL" or not report["backendErrorsOccurred"] or "finalizePlayback" in log:
+        raise RuntimeError("invalid-audio: the decode error was not reported")
+    print("invalid-audio: PASS")
 
 
 if __name__ == "__main__":
