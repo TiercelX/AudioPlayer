@@ -13,6 +13,9 @@
 - PASS：`scripts/test-linux-playback.py` 的五个用例，包括无图形服务时
   终端播放短文件、完整输出 PCM 并自动退出。证据：
   `/workspace/scratch/audio-cli-ci/run-ov9qi212/`。实际声卡结果仍为 INCONCLUSIVE。
+- PASS：Ubuntu Release 在 `4012406` 构建并上传，包内 `--cli --help`
+  通过无显示服务检查。本地安装版也在未设置工具覆盖时调用包内 FFprobe 并播放完整短 WAV。
+  [Ubuntu Release 验证](https://github.com/TiercelX/AudioPlayer/actions/runs/46253429718/job/141316613159)。
 
 ## 当前验证：2026-11-29（跳转与输出刷新）
 
