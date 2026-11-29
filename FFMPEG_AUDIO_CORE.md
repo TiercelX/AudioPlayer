@@ -179,7 +179,18 @@ When `-RunBuild` is used:
 
 ## Build examples
 
-Build the self-built audio-core runtime, then build the app:
+Development builds and CI require the repository-pinned audio core, including
+`ffmpeg`, `ffprobe`, the libav headers, and the static libraries. When reusing a
+CMake cache created by an older diagnostic build, explicitly set both
+`AUDIOPLAYER_REQUIRE_FFMPEG_AUDIO_CORE` and `AUDIOPLAYER_REQUIRE_LIBAV_DECODER`
+to `ON`, or configure in a fresh directory.
+
+On Linux, run `bash scripts/build-ffmpeg-audio-core-linux.sh` from the repository
+root. The default CMake audio-core path is `build-linux/ffmpeg-audio-core`. See the
+[Linux development guide](docs/dev/linux-dev-setup.md) for configure, test, and
+launch commands.
+
+On Windows, build the self-built audio-core runtime, then build the app:
 
 ```powershell
 .\scripts\build-ffmpeg-audio-core.ps1 `

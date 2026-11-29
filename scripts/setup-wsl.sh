@@ -60,13 +60,9 @@ fi
 
 # 5. 构建 FFmpeg 音频核心
 echo ""
-echo "[5/7] 构建 FFmpeg 音频核心 (8.1.1 slim)..."
+echo "[5/7] 构建仓库锁定版本的 FFmpeg 音频核心..."
 FFMPEG_PREFIX="$WSL_PROJECT/build-linux/ffmpeg-audio-core"
-if [ -f "$FFMPEG_PREFIX/.build-stamp" ]; then
-    echo "  FFmpeg 音频核心已构建: $FFMPEG_PREFIX"
-else
-    bash "$WSL_PROJECT/scripts/build-ffmpeg-audio-core-linux.sh"
-fi
+PREFIX_DIR="$FFMPEG_PREFIX" bash "$WSL_PROJECT/scripts/build-ffmpeg-audio-core-linux.sh"
 
 # 6. 创建构建目录
 echo ""
@@ -80,7 +76,9 @@ echo "[7/7] 开始构建 AudioPlayer..."
 cd "$BUILD_DIR"
 cmake .. -DCMAKE_BUILD_TYPE=Debug \
     -DCMAKE_PREFIX_PATH="$QT_PREFIX" \
-    -DAUDIOPLAYER_FFMPEG_AUDIO_CORE_ROOT="$WSL_PROJECT/build-linux/ffmpeg-audio-core"
+    -DAUDIOPLAYER_FFMPEG_AUDIO_CORE_ROOT="$FFMPEG_PREFIX" \
+    -DAUDIOPLAYER_REQUIRE_FFMPEG_AUDIO_CORE=ON \
+    -DAUDIOPLAYER_REQUIRE_LIBAV_DECODER=ON
 cmake --build . --parallel $(nproc)
 
 echo ""

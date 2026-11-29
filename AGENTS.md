@@ -9,6 +9,7 @@ Durable rules for this Qt desktop app. Detailed guidance lives in `docs/dev/*.md
 - Do not rename files or classes unless required.
 - Read and edit the smallest relevant set of files needed for the task.
 - Prefer checked-in PowerShell scripts under `scripts/` for routine build, smoke-test, log inspection, and playback automation before ad-hoc commands.
+- Development builds and CI must use the self-built FFmpeg audio core pinned in `versions/ffmpeg.txt` with the in-process libav decoder enabled. See `FFMPEG_AUDIO_CORE.md`.
 - Run unit tests before committing code changes: `scripts\run-tests.ps1` (builds + runs all test suites via ctest). Use `-NoBuild` to skip rebuilding, `-Verbose` for detailed output.
 - For full validation (unit tests + report schema + optional smoke): `scripts\validate-all.ps1`. This is the single command to verify project health before committing.
 - Commit only completed implementation work after validation passes; analysis-only tasks do not imply commits or pushes.

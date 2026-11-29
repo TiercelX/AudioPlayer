@@ -36,11 +36,13 @@ sudo apt install -y \
 sudo apt install -y libasound2-dev
 ```
 
-### FFmpeg 工具
+### 自编译 FFmpeg 音频核心
 
 ```bash
-sudo apt install -y ffmpeg
+sudo apt install -y nasm curl xz-utils
 ```
+
+应用构建需要仓库锁定版本的 `ffmpeg`、`ffprobe` 和 libav 静态库。克隆后使用下面的构建脚本生成它们。
 
 ### 可选：PulseAudio 开发库
 
@@ -56,7 +58,7 @@ sudo apt install -y libpulse-dev
 sudo apt update && sudo apt install -y \
     build-essential cmake git pkg-config \
     qt6-base-dev qt6-multimedia-dev \
-    libasound2-dev ffmpeg
+    libasound2-dev nasm curl xz-utils
 ```
 
 ## 获取代码
@@ -70,15 +72,21 @@ git checkout opencode-0528
 ## 构建
 
 ```bash
-mkdir build-linux && cd build-linux
-cmake .. -DCMAKE_BUILD_TYPE=Debug
-cmake --build . --parallel $(nproc)
+bash scripts/build-ffmpeg-audio-core-linux.sh
+cmake -S . -B build-linux -DCMAKE_BUILD_TYPE=Debug \
+    -DAUDIOPLAYER_FFMPEG_AUDIO_CORE_ROOT="$PWD/build-linux/ffmpeg-audio-core" \
+    -DAUDIOPLAYER_REQUIRE_FFMPEG_AUDIO_CORE=ON \
+    -DAUDIOPLAYER_REQUIRE_LIBAV_DECODER=ON
+cmake --build build-linux --parallel "$(nproc)"
+QT_QPA_PLATFORM=offscreen ctest --test-dir build-linux --output-on-failure --no-tests=error
 ```
 
 ## 运行
 
 ```bash
-./AudioPlayer
+AUDIOPLAYER_FFMPEG_PATH="$PWD/build-linux/ffmpeg-audio-core/bin/ffmpeg" \
+AUDIOPLAYER_FFPROBE_PATH="$PWD/build-linux/ffmpeg-audio-core/bin/ffprobe" \
+    ./build-linux/AudioPlayer
 ```
 
 ## 验证 ALSA 设备

@@ -4,6 +4,27 @@ This file tracks smoke/regression/loopback harness reports, evidence bundles,
 report schema, result contracts, and automation reliability. Keep durable
 workflow rules in `AGENTS.md` and `docs/dev/*.md`.
 
+## Status refresh: 2026-11-29 (Required development audio core)
+
+- Development CMake configurations and both Debug CI jobs require the pinned
+  self-built FFmpeg audio core and in-process libav. The PowerShell test script
+  and WSL setup explicitly enable both requirements when reusing a CMake cache.
+- Codex Cloud Debian 13 built FFmpeg 9.1 with
+  `JOBS=2 bash scripts/build-ffmpeg-audio-core-linux.sh`.
+  Both tools reported 9.1. Build log: `/workspace/scratch/ffmpeg-audio-core.log`.
+- Strict Debug configuration and both targets passed with
+  `cmake --build /workspace/scratch/audio-strict-build --parallel 3 --target AudioPlayer AudioPlayerTests`.
+  Ninja defines `AUDIOPLAYER_LIBAV_DECODER=1` and the executable defines the
+  statically linked `avformat_open_input` symbol. CTest passed with
+  `QT_QPA_PLATFORM=offscreen ctest --test-dir /workspace/scratch/audio-strict-build --output-on-failure --no-tests=error -R '^AudioPlayerTests$'`.
+- CMake rejected missing tools, missing libav, FFmpeg 7.1.5 tools,
+  and an explicit `OFF` for either requirement. Negative configure logs
+  are under `/workspace/scratch/audio-strict-*.log`.
+- Offscreen startup and timed shutdown passed with both tool overrides
+  pointing to the self-built binaries. `/workspace/scratch/audio-strict-build/startup.log`
+  still records a PulseAudio connection failure. Device playback is
+  inconclusive. Windows CI and the PowerShell harness were not run locally.
+
 ## Status refresh: 2026-11-29 (Codex Cloud development baseline)
 
 - Debian 13 Debug build of `204f222` with Qt 6.8.2 and ALSA 1.2.14
