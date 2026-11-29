@@ -4,6 +4,23 @@ This file tracks smoke/regression/loopback harness reports, evidence bundles,
 report schema, result contracts, and automation reliability. Keep durable
 workflow rules in `AGENTS.md` and `docs/dev/*.md`.
 
+## Status refresh: 2026-11-29 (Codex Cloud development baseline)
+
+- Debian 13 Debug build of `204f222` with Qt 6.8.2 and ALSA 1.2.14
+  passed. A user-local SDK was loaded with
+  `source /workspace/scratch/audio-apt/use-sdk.sh` before building
+  `AudioPlayer` and `AudioPlayerTests` with
+  `cmake --build /workspace/scratch/audio-build --parallel 4 --target AudioPlayer AudioPlayerTests`.
+  Build log is at `/workspace/scratch/audio-build/build.log`.
+- Unit tests passed using
+  `QT_QPA_PLATFORM=offscreen ctest --test-dir /workspace/scratch/audio-build --output-on-failure --no-tests=error -R '^AudioPlayerTests$'`.
+  CTest log is at `/workspace/scratch/audio-build/Testing/Temporary/LastTest.log`.
+- Offscreen startup and shutdown passed using
+  `QT_QPA_PLATFORM=offscreen timeout 20s /workspace/scratch/audio-build/AudioPlayer --quit-after-ms 500`.
+  The exit code was 0 and `/workspace/scratch/audio-build/startup.log`
+  records a PulseAudio connection failure. Device playback is inconclusive.
+  The diagnostic build had the in-process audio-core libav decoder disabled.
+
 ## Status refresh: 2026-11-29 (FFmpeg 9.1 and Qt 6.12.1 pins)
 
 - Release packages use the FFmpeg and Qt versions in `versions/`.
