@@ -7,7 +7,7 @@
 - Linux x64。当前开发 CI 使用 Ubuntu 26.04
 - 至少 4GB 内存
 - 10GB 可用磁盘空间
-- 音频输出设备（声卡、USB DAC 等）
+- 验证实际音频输出时需要声卡或 USB DAC
 
 > **WSL 用户**: 请参阅 [WSL 设置指南](wsl-setup.md) 了解 WSL2 特有的配置步骤和限制。
 
@@ -104,6 +104,16 @@ AUDIOPLAYER_FFPROBE_PATH="$PWD/build-linux/ffmpeg-audio-core/bin/ffprobe" \
 安装版把缓存和日志默认写入 `${XDG_CACHE_HOME:-$HOME/.cache}/AudioPlayer`，
 便于从只读安装目录启动。源码构建目录仍保留自己的 `cache/`。
 
+## 无声卡播放烟测
+
+```bash
+python3 scripts/test-linux-playback.py build-linux/AudioPlayer \
+    build-linux/ffmpeg-audio-core build-linux/linux-playback-smoke
+```
+
+脚本生成短 WAV、24 位 WAV 和损坏文件，并用进程独立的 ALSA 配置检查
+PCM、自然结束及设备或解码错误。日志与报告写在输出目录中。实际声卡
+验证使用下列设备检查。
 
 ## 验证 ALSA 设备
 

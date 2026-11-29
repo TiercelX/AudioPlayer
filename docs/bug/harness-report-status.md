@@ -16,6 +16,13 @@ and dated diagnostic records.
   unavailable default PCM and corrupt WAV both surface backend errors and
   report `FAIL`. The app report recognizes the coded automation error format.
   Local evidence: `/workspace/scratch/audio-linux-smoke/run-lsncolxj/`.
+- [Debug CI](https://github.com/TiercelX/AudioPlayer/actions/runs/46228404196)
+  passed Ubuntu and Windows at `b29528f`. Ubuntu passed all four playback
+  smoke cases. Windows passed the PowerShell report schema check.
+- [Release packaging](https://github.com/TiercelX/AudioPlayer/actions/runs/46228319772)
+  passed on Ubuntu and Windows at `1af4237` with Qt 6.12.1 and FFmpeg 9.1.
+  Both packages passed startup/shutdown and were uploaded.
+  These packages precede the final report-verdict change.
 - The temporary ALSA file PCM captures submitted data locally. Physical
   output remains INCONCLUSIVE.
 
