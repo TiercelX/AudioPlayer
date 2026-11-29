@@ -543,45 +543,54 @@ void LinuxAlsaAudioPlayer::startPipeline(qint64 startPositionMs,
     m_decoderSessionId++;
     m_bufferGeneration++;
 
-    QString deviceId = QString::fromUtf8(m_selectedOutputDeviceId);
-    if (deviceId.isEmpty()) {
-        deviceId = m_exclusiveModeEnabled ? QStringLiteral("hw:0") : QStringLiteral("default");
+    QString requestedDevice = QString::fromUtf8(m_selectedOutputDeviceId);
+    if (requestedDevice.isEmpty()) {
+        requestedDevice = m_exclusiveModeEnabled ? QStringLiteral("hw:0") : QStringLiteral("default");
     }
 
-    bool exclusive = m_exclusiveModeEnabled && deviceId.startsWith(QStringLiteral("hw:"));
+    QStringList deviceCandidates{requestedDevice};
+    if (m_exclusiveModeEnabled && requestedDevice.startsWith(QStringLiteral("hw:"))) {
+        deviceCandidates.append(QStringLiteral("plughw:") + requestedDevice.mid(3));
+    }
+    if (m_exclusiveModeEnabled && requestedDevice != QStringLiteral("default")) {
+        deviceCandidates.append(QStringLiteral("default"));
+    }
+
+    AlsaNegotiationResult format;
     QString openError;
-    const bool tryExclusiveFallback = m_exclusiveModeEnabled;
-    m_pcmHandle = openAlsaDevice(deviceId, exclusive, openError);
-    if (!m_pcmHandle && tryExclusiveFallback) {
-        const QString plugDevice = deviceId.startsWith(QStringLiteral("hw:"))
-            ? QStringLiteral("plughw:") + deviceId.mid(3)
-            : QStringLiteral("plughw:0");
-        exclusive = false;
-        if (plugDevice != deviceId) {
-            deviceId = plugDevice;
-            m_pcmHandle = openAlsaDevice(deviceId, false, openError);
+    QString incompatibleDevice;
+    for (const QString &deviceId : deviceCandidates) {
+        const bool exclusive = m_exclusiveModeEnabled && deviceId.startsWith(QStringLiteral("hw:"));
+        m_pcmHandle = openAlsaDevice(deviceId, exclusive, openError);
+        if (!m_pcmHandle) {
+            continue;
         }
-        if (!m_pcmHandle && deviceId != QStringLiteral("default")) {
-            deviceId = QStringLiteral("default");
-            m_pcmHandle = openAlsaDevice(deviceId, false, openError);
+
+        format = AlsaFormatNegotiator::negotiate(
+            m_pcmHandle, m_sourceSampleRate, m_sourceBitDepth,
+            m_sourceChannelCount, m_sourceCodecName.startsWith(QStringLiteral("pcm_f32")),
+            exclusive, exclusive && m_exactPlaybackEnabled);
+        if (format.success) {
+            break;
         }
-    }
-    if (!m_pcmHandle) {
-        resetActiveOutputSwitch(QStringLiteral("start-failed"));
-        setPlaybackState(PlaybackState::Stopped);
-        emit errorOccurred(PlaybackError::DeviceNotFound, openError);
-        return;
+
+        closeAlsaDevice();
+        incompatibleDevice = deviceId;
+        PlayerLogger::log(QStringLiteral("alsa"),
+                          QStringLiteral("formatNegotiationFailed device=%1 exclusive=%2")
+                              .arg(deviceId)
+                              .arg(exclusive));
     }
 
-    const auto format = AlsaFormatNegotiator::negotiate(
-        m_pcmHandle, m_sourceSampleRate, m_sourceBitDepth,
-        m_sourceChannelCount, exclusive, m_exactPlaybackEnabled);
     if (!format.success) {
-        closeAlsaDevice();
         resetActiveOutputSwitch(QStringLiteral("start-failed"));
         setPlaybackState(PlaybackState::Stopped);
-        emit errorOccurred(PlaybackError::FormatNotSupported,
-                           tr("ALSA 输出设备 %1 不支持可用的播放格式。").arg(deviceId));
+        if (incompatibleDevice.isEmpty()) {
+            emit errorOccurred(PlaybackError::DeviceNotFound, openError);
+        } else {
+            emit errorOccurred(PlaybackError::FormatNotSupported,
+                               tr("ALSA 输出设备 %1 不支持可用的播放格式。").arg(incompatibleDevice));
+        }
         return;
     }
 
@@ -596,18 +605,9 @@ void LinuxAlsaAudioPlayer::startPipeline(qint64 startPositionMs,
     }
     m_outputPcmFormat.validBitsPerSample = AlsaFormatNegotiator::validBitsForFormat(m_alsaFormat);
     m_decoderPcmFormat = decoderFormatForOutput(m_outputPcmFormat);
-    if (!reconfigureAlsaDevice()) {
-        closeAlsaDevice();
-        resetActiveOutputSwitch(QStringLiteral("start-failed"));
-        setPlaybackState(PlaybackState::Stopped);
-        emit errorOccurred(PlaybackError::FormatNotSupported,
-                           tr("无法配置 ALSA 输出设备 %1。").arg(deviceId));
-        return;
-    }
-
-    const QString openedDevice = QString::fromUtf8(snd_pcm_name(m_pcmHandle));
-    exclusive = m_exclusiveModeEnabled && openedDevice.startsWith(QStringLiteral("hw:"));
-    m_outputDeviceDescription = openedDevice;
+    m_outputDeviceDescription = QString::fromUtf8(snd_pcm_name(m_pcmHandle));
+    const bool exclusive = format.exclusiveMode;
+    m_exclusiveOutputActive = exclusive;
 
     PlayerLogger::log(QStringLiteral("alsa"),
                       QStringLiteral("formatNegotiated rate=%1 channels=%2 format=%3 exclusive=%4 profile=%5")

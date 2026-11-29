@@ -37,19 +37,21 @@ public:
                                            int sourceSampleRate,
                                            int sourceBitDepth,
                                            int sourceChannelCount,
+                                           bool sourceFloat32,
                                            bool exclusiveMode,
                                            bool exactMode);
 
     static QList<unsigned int> sampleRateCandidates(int sourceRate, bool exactMode);
-    static QList<AlsaFormatCandidate> formatCandidates(int sourceBitDepth, bool exactMode);
+    static QList<AlsaFormatCandidate> formatCandidates(int sourceBitDepth, bool sourceFloat32);
     static QList<unsigned int> channelCandidates(int sourceChannels);
-
-    static bool testFormat(snd_pcm_t *handle, snd_pcm_format_t format,
-                           unsigned int rate, unsigned int channels);
 
     static QAudioFormat::SampleFormat toQtSampleFormat(snd_pcm_format_t format);
     static int validBitsForFormat(snd_pcm_format_t format);
     static int bytesPerSampleForFormat(snd_pcm_format_t format);
+
+private:
+    static bool configureFormat(snd_pcm_t *handle, snd_pcm_format_t format,
+                                unsigned int rate, unsigned int channels);
 };
 
 #endif // ALSAFORMATNEGOTIATOR_H

@@ -212,7 +212,7 @@ void MainWindow::refreshOutputDeviceInfo()
     const QString asioDescription = asioUnverified
         ? tr("%1（注册表枚举，能力未验证）").arg(device.description)
         : device.description;
-    const QString deviceDescription = device.isNull()
+    QString deviceDescription = device.isNull()
         ? tr("未找到输出设备")
         : (m_player->backendId() == AudioPlayerBackend::BackendId::WindowsAsio
                ? (m_player->usesDefaultOutputDevice()
@@ -228,11 +228,22 @@ void MainWindow::refreshOutputDeviceInfo()
     const bool stabilityModeEnabled =
         m_player->backendId() == AudioPlayerBackend::BackendId::WindowsWasapi
         && m_player->stabilityModeEnabled();
-    m_mediaInfoDialog->setOutputAudioMode(
-        m_player->backendId() == AudioPlayerBackend::BackendId::WindowsAsio
+    QString outputMode = m_player->backendId() == AudioPlayerBackend::BackendId::WindowsAsio
             ? (asioUnverified ? tr("ASIO（能力未验证）") : tr("ASIO"))
             : (stabilityModeEnabled ? tr("稳定模式（共享，高缓冲）")
-                                     : (exclusiveModeEnabled ? tr("独占模式") : tr("共享模式"))));
+                                     : (exclusiveModeEnabled ? tr("独占模式") : tr("共享模式")));
+#if defined(Q_OS_LINUX)
+    if (const auto *alsaPlayer = qobject_cast<const LinuxAlsaAudioPlayer *>(m_player)) {
+        if (alsaPlayer->hasActiveOutput()) {
+            deviceDescription = alsaPlayer->outputDeviceDescription();
+            outputMode = alsaPlayer->isExclusiveOutputActive() ? tr("独占模式")
+                : (exclusiveModeEnabled ? tr("兼容输出（独占回退）") : tr("共享模式"));
+        } else if (exclusiveModeEnabled) {
+            outputMode = tr("独占优先");
+        }
+    }
+#endif
+    m_mediaInfoDialog->setOutputAudioMode(outputMode);
     if (!format.isValid()) {
         m_outputInfo = {};
         m_outputInfo.status = deviceDescription;

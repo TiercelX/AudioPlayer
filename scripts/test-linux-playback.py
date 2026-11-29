@@ -78,7 +78,9 @@ def main():
     environment.pop("AUDIOPLAYER_CACHE_DIR", None)
     app = args.app.resolve()
 
-    for name, sample_width, frames in [("short-16bit", 2, 2400), ("packed-24bit", 3, 48000)]:
+    for name, sample_width, frames in [
+        ("short-8bit", 1, 2400), ("short-16bit", 2, 2400), ("packed-24bit", 3, 48000),
+    ]:
         case_dir = output / name
         case_dir.mkdir()
         source = case_dir / "test audio.wav"
@@ -164,9 +166,47 @@ namehint.pcm {
     report, log = run_player(app, source, case_dir, config, environment,
                              "--output-device-index", str(devices[0]["index"]), "--exclusive-mode")
     if (not report["playbackStarted"] or "openDevice success device=hw:Virtual exclusive=1" not in log
+            or "formatNegotiated rate=48000 channels=2 format=16 exclusive=1" not in log
             or log.count("finalizePlayback") != 1 or "errorReceived" in log):
         raise RuntimeError("native-output-selection: selected ALSA PCM did not finish in exclusive mode")
     print("native-output-selection: PASS")
+
+    for name, plugin, opened_device, exclusive in (
+        ("exclusive-compatible-format", "lfloat", "hw:0", True),
+        ("exclusive-format-fallback", "adpcm", "plughw:0", False),
+        ("exclusive-default-fallback", "adpcm", "default", False),
+    ):
+        case_dir = output / name
+        case_dir.mkdir()
+        config = f'''pcm.null {{ type null; }}
+pcm.hw {{
+    @args [ CARD ]
+    @args.CARD {{ type string }}
+    type {plugin}
+    slave {{ pcm "null"; format S16_LE; }}
+}}
+'''
+        if opened_device == "default":
+            config += "pcm.!default { type null; }\n"
+        else:
+            config += """pcm.plughw {
+    @args [ CARD ]
+    @args.CARD { type string }
+    type null
+}
+"""
+        report, log = run_player(app, source, case_dir, config, environment, "--exclusive-mode")
+        expected_bits = 32 if exclusive else 16
+        negotiated = f"formatNegotiated rate=48000 channels=2 format={expected_bits} exclusive={int(exclusive)}"
+        if (not report["playbackStarted"] or negotiated not in log
+                or f"openDevice success device={opened_device} exclusive={int(exclusive)}" not in log
+                or log.count("finalizePlayback") != 1 or "errorReceived" in log):
+            raise RuntimeError(f"{name}: expected ALSA format or output path was not used")
+        if not exclusive and "formatNegotiationFailed device=hw:0 exclusive=1" not in log:
+            raise RuntimeError(f"{name}: direct PCM did not reject the available linear PCM formats")
+        if opened_device == "default" and "openDevice failed device=plughw:0" not in log:
+            raise RuntimeError(f"{name}: compatibility PCM was not tried before default")
+        print(f"{name}: PASS")
 
 
 if __name__ == "__main__":
