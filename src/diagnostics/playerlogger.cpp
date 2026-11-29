@@ -12,6 +12,7 @@
 #include <QMutex>
 #include <QMutexLocker>
 #include <QProcessEnvironment>
+#include <QStandardPaths>
 #include <QTextStream>
 #include <QThread>
 #include <QVariant>
@@ -89,7 +90,12 @@ QString resolveLogDirectory()
         return QDir(QStringLiteral(AUDIOPLAYER_BUILD_DIR)).filePath(QStringLiteral("cache/logs"));
     }
 
+#if defined(Q_OS_LINUX)
+    return QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation))
+        .filePath(QStringLiteral("logs"));
+#else
     return QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("cache/logs"));
+#endif
 }
 
 QString threadToken()

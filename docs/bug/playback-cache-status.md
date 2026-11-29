@@ -12,6 +12,20 @@ durable workflow rules in `AGENTS.md` and `docs/dev/*.md`.
 - Diagnostics and evidence layers: `docs/dev/diagnostics.md`
 - Git and release workflow: `docs/dev/release-workflow.md`
 
+## Status refresh: 2026-11-29 (Linux XDG cache)
+
+- Installed Linux builds default to Qt's per-user cache directory
+  (`$XDG_CACHE_HOME/AudioPlayer` or `~/.cache/AudioPlayer`). Logs use its
+  `logs/` child. Build-tree paths, cache settings and environment overrides
+  retain their existing precedence.
+- PASS: strict Debug build and `AudioPlayerTests`. With a read-only install
+  `bin/`, a virtual-PCM playback run wrote its log to the XDG cache and
+  finished. The explicit `AUDIOPLAYER_LOG_DIR` override and the build-tree
+  default were also verified. See
+  `/workspace/scratch/audio-linux-xdg/{installed,override,build}.json`.
+- The playback run used an in-memory PCM cache. No disk-cache I/O or physical
+  audio output was verified in this check.
+
 ## Status refresh: 2026-06-13
 
 - **ALSA PcmSeekCache initialization**: The ALSA backend now lazily initializes

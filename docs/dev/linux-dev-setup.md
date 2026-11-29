@@ -101,6 +101,9 @@ AUDIOPLAYER_FFPROBE_PATH="$PWD/build-linux/ffmpeg-audio-core/bin/ffprobe" \
 `share/applications/` 提供 AudioPlayer 的桌面条目。桌面会话需要能从
 `PATH` 找到该前缀下的 `AudioPlayer`，且前缀的 `share` 目录应在
 `XDG_DATA_DIRS` 中。直接运行解压包中的程序时可继续使用上面的命令。
+安装版把缓存和日志默认写入 `${XDG_CACHE_HOME:-$HOME/.cache}/AudioPlayer`，
+便于从只读安装目录启动。源码构建目录仍保留自己的 `cache/`。
+
 
 ## 验证 ALSA 设备
 
