@@ -1643,7 +1643,9 @@ QAudioDevice WindowsWasapiAudioPlayer::resolveOutputDevice(bool *usesDefault) co
 
 QAudioFormat WindowsWasapiAudioPlayer::selectOutputFormat(QString *deviceDescription,
                                                           QByteArray *waveFormatData,
-                                                          PcmStreamFormat *pcmFormat) const
+                                                          PcmStreamFormat *pcmFormat,
+                                                          const QList<QByteArray> &rejectedExclusiveFormats,
+                                                          bool *selectedExclusiveMode) const
 {
     bool usesDefault = false;
     const QAudioDevice device = resolveOutputDevice(&usesDefault);
@@ -1746,7 +1748,7 @@ QAudioFormat WindowsWasapiAudioPlayer::selectOutputFormat(QString *deviceDescrip
 
     const bool exclusiveFound = selectExclusiveFormat(audioClient, device, mixPcmFormat, mixQtFormat,
                                                       channelCandidates, preferredChannelCount,
-                                                      preferredChannelMask,
+                                                      preferredChannelMask, rejectedExclusiveFormats,
                                                       &selectedFormat, &selectedWaveFormatData,
                                                       &selectedPcmFormat);
 
@@ -1778,6 +1780,9 @@ QAudioFormat WindowsWasapiAudioPlayer::selectOutputFormat(QString *deviceDescrip
     }
     if (pcmFormat) {
         *pcmFormat = selectedPcmFormat;
+    }
+    if (selectedExclusiveMode) {
+        *selectedExclusiveMode = exclusiveFound;
     }
 
     PlayerLogger::log(QStringLiteral("player"),
@@ -1814,6 +1819,7 @@ bool WindowsWasapiAudioPlayer::selectExclusiveFormat(
     const QList<int> &channelCandidates,
     int preferredChannelCount,
     unsigned long preferredChannelMask,
+    const QList<QByteArray> &rejectedExclusiveFormats,
     QAudioFormat *outFormat,
     QByteArray *outWaveFormatData,
     PcmStreamFormat *outPcmFormat) const
@@ -1838,6 +1844,12 @@ bool WindowsWasapiAudioPlayer::selectExclusiveFormat(
             continue;
         }
 
+        const QByteArray candidateData(reinterpret_cast<const char *>(&candidateWaveFormat),
+                                       sizeof(candidateWaveFormat));
+        if (rejectedExclusiveFormats.contains(candidateData)) {
+            continue;
+        }
+
         const HRESULT supportHr = audioClient->IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE,
                                                                  &candidateWaveFormat.Format,
                                                                  nullptr);
@@ -1850,9 +1862,7 @@ bool WindowsWasapiAudioPlayer::selectExclusiveFormat(
         outFormat->setSampleRate(candidate.sampleRate);
         outFormat->setChannelCount(candidate.channelCount);
         outFormat->setSampleFormat(candidate.qAudioSampleFormat());
-        *outWaveFormatData =
-            QByteArray(reinterpret_cast<const char *>(&candidateWaveFormat),
-                       static_cast<int>(sizeof(candidateWaveFormat)));
+        *outWaveFormatData = candidateData;
         const bool bitDepthExactMatch = m_sourceBitDepth > 0
             && candidate.bitsPerSample() == m_sourceBitDepth;
         PlayerLogger::log(QStringLiteral("player"),

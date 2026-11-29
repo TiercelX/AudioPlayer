@@ -2,6 +2,9 @@
 
 #include <QDateTime>
 
+#include <cmath>
+#include <limits>
+
 AsioOutputWorker *g_callbackWorker = nullptr;
 QMutex g_callbackWorkerMutex;
 
@@ -1052,83 +1055,83 @@ bool AsioOutputWorker::openDriver()
     }
 
     const int requestedSampleRate = m_outputFormat.sampleRate();
+    auto readActiveSampleRate = [&] {
+        ASIOSampleRate actualRate = 0.0;
+        const ASIOError result = AsioUtils::safeAsioGetSampleRate(m_driver, &actualRate, &asioCrashed);
+        PlayerLogger::log(QStringLiteral("audio"),
+                          QStringLiteral("asio sampleRate active driverId=%1 requested=%2 actual=%3 result=%4 crashed=%5")
+                              .arg(driverIdText)
+                              .arg(requestedSampleRate)
+                              .arg(actualRate, 0, 'f', 1)
+                              .arg(result)
+                              .arg(asioCrashed));
+        if (!asioCrashed && AsioUtils::asioResultOk(result) && std::isfinite(actualRate)
+            && actualRate >= 1.0 && actualRate <= std::numeric_limits<int>::max()) {
+            return qRound(actualRate);
+        }
+        return 0;
+    };
+
     int selectedSampleRate = 0;
-    ASIOError selectedCanRateResult = AsioUtils::kAsioNotPresent;
-    for (const int candidateSampleRate : AsioFormats::sourcePreferredSampleRateCandidates(requestedSampleRate)) {
-        const ASIOError canRateResult =
-            AsioUtils::safeAsioCanSampleRate(m_driver, candidateSampleRate, &asioCrashed);
+    for (const int candidate : AsioFormats::sourcePreferredSampleRateCandidates(requestedSampleRate)) {
+        const ASIOError canRateResult = AsioUtils::safeAsioCanSampleRate(m_driver, candidate, &asioCrashed);
         PlayerLogger::log(QStringLiteral("audio"),
                           QStringLiteral("asio sampleRate candidate driverId=%1 requested=%2 candidate=%3 result=%4 crashed=%5")
-                              .arg(QString::fromUtf8(m_driverId))
+                              .arg(driverIdText)
                               .arg(requestedSampleRate)
-                              .arg(candidateSampleRate)
+                              .arg(candidate)
                               .arg(canRateResult)
-                              .arg(asioCrashed ? 1 : 0));
+                              .arg(asioCrashed));
         if (asioCrashed) {
             m_lastOpenFailureDetail = QStringLiteral("canSampleRate() crashed");
             return failOpenDriver(classifyEndpointOpenFailure());
         }
-        if (AsioUtils::asioResultOk(canRateResult)) {
-            selectedSampleRate = candidateSampleRate;
-            selectedCanRateResult = canRateResult;
+        if (!AsioUtils::asioResultOk(canRateResult)) {
+            continue;
+        }
+
+        const ASIOError setRateResult = AsioUtils::safeAsioSetSampleRate(m_driver, candidate, &asioCrashed);
+        if (asioCrashed || !AsioUtils::asioResultOk(setRateResult)) {
+            PlayerLogger::log(QStringLiteral("audio"),
+                              QStringLiteral("asio setSampleRate failed driverId=%1 rate=%2 result=%3 crashed=%4")
+                                  .arg(driverIdText)
+                                  .arg(candidate)
+                                  .arg(setRateResult)
+                                  .arg(asioCrashed));
+            if (asioCrashed) {
+                m_lastOpenFailureDetail = QStringLiteral("setSampleRate() crashed");
+                return failOpenDriver(classifyEndpointOpenFailure());
+            }
+            continue;
+        }
+
+        const int actualRate = readActiveSampleRate();
+        if (asioCrashed) {
+            m_lastOpenFailureDetail = QStringLiteral("getSampleRate() crashed");
+            return failOpenDriver(classifyEndpointOpenFailure());
+        }
+        if (actualRate == candidate) {
+            selectedSampleRate = actualRate;
             break;
         }
-        selectedCanRateResult = canRateResult;
     }
-    if (selectedSampleRate <= 0) {
-        m_lastOpenFailureDetail = QStringLiteral("No supported sample rate (requested=%1)").arg(requestedSampleRate);
-        PlayerLogger::log(QStringLiteral("audio"),
-                          QStringLiteral("asio sampleRate unsupported-all driverId=%1 requested=%2 lastResult=%3")
-                              .arg(QString::fromUtf8(m_driverId))
-                              .arg(requestedSampleRate)
-                              .arg(selectedCanRateResult));
-        return failOpenDriver(classifyEndpointOpenFailure());
+
+    if (selectedSampleRate == 0) {
+        // An externally clocked driver may refuse rate changes but report a usable active rate.
+        selectedSampleRate = readActiveSampleRate();
+        if (selectedSampleRate == 0) {
+            m_lastOpenFailureDetail = QStringLiteral("No confirmed sample rate (requested=%1)").arg(requestedSampleRate);
+            return failOpenDriver(classifyEndpointOpenFailure());
+        }
     }
     if (selectedSampleRate != requestedSampleRate) {
         PlayerLogger::log(QStringLiteral("audio"),
-                          QStringLiteral("asio sampleRate fallback driverId=%1 requested=%2 selected=%3 reason=unsupported-requested")
-                              .arg(QString::fromUtf8(m_driverId))
+                          QStringLiteral("asio sampleRate fallback driverId=%1 requested=%2 selected=%3 reason=confirmed-rate")
+                              .arg(driverIdText)
                               .arg(requestedSampleRate)
                               .arg(selectedSampleRate));
-        m_outputFormat.setSampleRate(selectedSampleRate);
     }
-    const ASIOError setRateResult =
-        AsioUtils::safeAsioSetSampleRate(m_driver, m_outputFormat.sampleRate(), &asioCrashed);
-    if (asioCrashed || !AsioUtils::asioResultOk(setRateResult)) {
-        PlayerLogger::log(QStringLiteral("audio"),
-                          QStringLiteral("asio setSampleRate failed driverId=%1 rate=%2 result=%3 crashed=%4")
-                              .arg(QString::fromUtf8(m_driverId))
-                              .arg(m_outputFormat.sampleRate())
-                              .arg(setRateResult)
-                              .arg(asioCrashed ? 1 : 0));
-    }
-    if (asioCrashed) {
-        return failOpenDriver(classifyEndpointOpenFailure());
-    }
-    ASIOSampleRate actualSampleRate = 0.0;
-    const ASIOError actualRateResult =
-        AsioUtils::safeAsioGetSampleRate(m_driver, &actualSampleRate, &asioCrashed);
-    const int roundedActualSampleRate = qRound(actualSampleRate);
-    PlayerLogger::log(QStringLiteral("audio"),
-                      QStringLiteral("asio sampleRate active driverId=%1 requested=%2 actual=%3 result=%4 crashed=%5")
-                          .arg(QString::fromUtf8(m_driverId))
-                          .arg(m_outputFormat.sampleRate())
-                          .arg(actualSampleRate, 0, 'f', 1)
-                          .arg(actualRateResult)
-                          .arg(asioCrashed ? 1 : 0));
-    if (asioCrashed) {
-        return failOpenDriver(classifyEndpointOpenFailure());
-    }
-    if (AsioUtils::asioResultOk(actualRateResult)
-        && roundedActualSampleRate > 0
-        && roundedActualSampleRate != m_outputFormat.sampleRate()) {
-        PlayerLogger::log(QStringLiteral("audio"),
-                          QStringLiteral("asio sampleRate actual-format driverId=%1 configured=%2 actual=%3")
-                              .arg(QString::fromUtf8(m_driverId))
-                              .arg(m_outputFormat.sampleRate())
-                              .arg(roundedActualSampleRate));
-        m_outputFormat.setSampleRate(roundedActualSampleRate);
-    }
+    m_outputFormat.setSampleRate(selectedSampleRate);
 
     long inputChannels = 0;
     long outputChannels = 0;

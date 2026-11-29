@@ -1342,7 +1342,8 @@ void WasapiOutputWorker::handleFatalError(HRESULT hr, bool openingStage)
                          WasapiArtifactTrackingConfig artifactTracking,
                          bool exclusiveMode,
                          bool stabilityMode,
-                         bool spatialStaticBedRequested)
+                         bool spatialStaticBedRequested,
+                         bool retryUnsupportedExclusiveFormat)
     {
         const UINT32 startupSilenceMs = startupSilenceMsOverride > 0
             ? startupSilenceMsOverride
@@ -1400,6 +1401,7 @@ void WasapiOutputWorker::handleFatalError(HRESULT hr, bool openingStage)
         const QByteArray previousSubmittedTail = m_submittedRenderTail;
         const PcmStreamFormat previousSubmittedTailFormat = m_submittedRenderTailFormat;
         releaseOutput(0, true);
+        m_exclusiveFormatRejected = false;
         if (activeSwitchRebuildConfigure) {
             PlayerLogger::log(QStringLiteral("audio"),
                               QStringLiteral("activeSwitchRebuildTiming marker=configureOutput-after-release session=%1 previousValid=%2 previousFrames=%3")
@@ -1582,6 +1584,16 @@ void WasapiOutputWorker::handleFatalError(HRESULT hr, bool openingStage)
                                            kExclusiveBufferDuration,
                                            waveFormat,
                                            nullptr);
+            if (retryUnsupportedExclusiveFormat && hr == AUDCLNT_E_UNSUPPORTED_FORMAT) {
+                PlayerLogger::log(QStringLiteral("audio"),
+                                  QStringLiteral("exclusiveMode initialize-rejected-format session=%1 rate=%2 channels=%3 bits=%4")
+                                      .arg(m_sessionId)
+                                      .arg(m_deviceFormat.sampleRate)
+                                      .arg(m_deviceFormat.channelCount)
+                                      .arg(m_deviceFormat.effectiveValidBitsPerSample()));
+                m_exclusiveFormatRejected = true;
+                return;
+            }
             if (FAILED(hr)) {
                 PlayerLogger::log(QStringLiteral("audio"),
                                   QStringLiteral("exclusiveMode initialize-fallback-shared hr=0x%1 rate=%2 channels=%3 bits=%4 validBits=%5")

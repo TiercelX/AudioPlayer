@@ -941,6 +941,21 @@ void WindowsWasapiAudioPlayer::startAudioOutputIfReady()
 
 void WindowsWasapiAudioPlayer::startPipeline(qint64 startPositionMs, PipelineStartupProfile startupProfile)
 {
+    QList<QByteArray> rejectedExclusiveFormats;
+    while (true) {
+        const QByteArray rejectedFormat =
+            startPipelineAttempt(startPositionMs, startupProfile, rejectedExclusiveFormats);
+        if (rejectedFormat.isEmpty()) {
+            return;
+        }
+        rejectedExclusiveFormats.append(rejectedFormat);
+    }
+}
+
+QByteArray WindowsWasapiAudioPlayer::startPipelineAttempt(
+    qint64 startPositionMs, PipelineStartupProfile startupProfile,
+    const QList<QByteArray> &rejectedExclusiveFormats)
+{
     const qint64 pipelineStartTimeMs = QDateTime::currentMSecsSinceEpoch();
     const bool activeSwitchRebuildStartup =
         startupProfile == PipelineStartupProfile::ActiveSwitchRebuild;
@@ -956,8 +971,10 @@ void WindowsWasapiAudioPlayer::startPipeline(qint64 startPositionMs, PipelineSta
     QString deviceDescription;
     QByteArray selectedWaveFormatData;
     PcmStreamFormat selectedPcmFormat;
+    bool selectedExclusiveMode = false;
     const QAudioFormat selectedFormat =
-        selectOutputFormat(&deviceDescription, &selectedWaveFormatData, &selectedPcmFormat);
+        selectOutputFormat(&deviceDescription, &selectedWaveFormatData, &selectedPcmFormat,
+                           rejectedExclusiveFormats, &selectedExclusiveMode);
     const bool spatialStaticBedRequested = spatialStaticBedEnabledForSource();
     PcmStreamFormat selectedDecoderFormat = decoderFormatForOutput(selectedPcmFormat);
     if (spatialStaticBedRequested) {
@@ -1004,7 +1021,7 @@ void WindowsWasapiAudioPlayer::startPipeline(qint64 startPositionMs, PipelineSta
                            tr("未找到 FFmpeg 解码器\n\n"
                                "程序可能安装不完整\n\n"
                                "建议操作：重新安装程序或检查程序完整性"));
-        return;
+        return {};
     }
     const bool restartWhilePlaying =
         m_playbackState == PlaybackState::Playing && m_activeDecoderSessionId != 0;
@@ -1103,7 +1120,7 @@ void WindowsWasapiAudioPlayer::startPipeline(qint64 startPositionMs, PipelineSta
     if (!selectedFormat.isValid() || !selectedPcmFormat.isValid() || !selectedDecoderFormat.isValid()) {
         emit errorOccurred(PlaybackError::FormatNotSupported,
                            tr("未找到可用的 WASAPI shared-mode 输出格式"));
-        return;
+        return {};
     }
 
     const qsizetype seekResumeStartupThresholdBytes =
@@ -1205,6 +1222,43 @@ void WindowsWasapiAudioPlayer::startPipeline(qint64 startPositionMs, PipelineSta
     m_outputDeviceDescription = deviceDescription;
     m_activeOutputDeviceId = device.id();
 
+    const int newSessionId = m_decoderSessionId + 1;
+    auto *buffer = new PcmStreamBuffer(this);
+    m_bufferDevice = buffer;
+    buffer->setOwner(newSessionId, ++m_bufferGeneration, m_sourcePath);
+    artifactTracking.bufferGeneration = m_bufferGeneration;
+    buffer->clear();
+    buffer->setEndOfStream(false);
+    const qsizetype bytesPerHalfSecond = qMax<qsizetype>(
+        kMinBytesPerHalfSecond,
+        static_cast<qsizetype>(m_decoderPcmFormat.bytesPerFrame())
+            * m_decoderPcmFormat.sampleRate / 2);
+    buffer->setMaxSize(bytesPerHalfSecond * (m_stabilityModeEnabled ? kBufferHalfSecondsStability : kBufferHalfSecondsNormal));
+    m_audioStarted = false;
+    m_audioState = QAudio::StoppedState;
+    m_audioError = QtAudio::NoError;
+    m_currentPipelineStartupProfile = startupProfile;
+
+    const qsizetype stabilitySinkBufferSize = qMax<qsizetype>(
+        startupThresholdBytes(),
+        static_cast<qsizetype>(m_decoderPcmFormat.bytesPerFrame())
+            * m_decoderPcmFormat.sampleRate
+            * kStabilityModeOutputBufferMs / 1000);
+    const qsizetype sinkBufferSize = m_stabilityModeEnabled
+        ? stabilitySinkBufferSize
+        : qMax<qsizetype>(startupThresholdBytes(), bytesPerHalfSecond / 2);
+    if (!configureAudioWorker(newSessionId, device, sinkBufferSize,
+                              startMutedForFadeIn, injectStartupSilence,
+                              discardWarmupFrames, startupSilenceMsOverride,
+                              warmupDiscardMsOverride, pcmFadeInDurationMsOverride,
+                              streamFadeInDelayMs, activeSwitchBoundaryPolicy,
+                              artifactTracking, selectedExclusiveMode,
+                              activeSwitchRebuildStartup, startupProfile,
+                              spatialStaticBedRequested)) {
+        teardownPipeline();
+        return selectedWaveFormatData;
+    }
+
     if (useLibavDecoder && !m_pcmSeekCache) {
         m_pcmSeekCache = new PcmSeekCache;
         const PlaybackCacheSettings cacheSettings = PlaybackSourceService().cacheSettings();
@@ -1222,42 +1276,6 @@ void WindowsWasapiAudioPlayer::startPipeline(qint64 startPositionMs, PipelineSta
                                    maxPcmCacheMiB,
                                    cacheSettings.maxPcmCacheAgeMinutes);
     }
-
-    const int newSessionId = m_decoderSessionId + 1;
-    auto *buffer = new PcmStreamBuffer(this);
-    m_bufferDevice = buffer;
-    buffer->setOwner(newSessionId, ++m_bufferGeneration, m_sourcePath);
-    artifactTracking.bufferGeneration = m_bufferGeneration;
-    buffer->clear();
-    buffer->setEndOfStream(false);
-    const qsizetype bytesPerHalfSecond = qMax<qsizetype>(
-        kMinBytesPerHalfSecond,
-        static_cast<qsizetype>(m_decoderPcmFormat.bytesPerFrame())
-            * m_decoderPcmFormat.sampleRate / 2);
-    buffer->setMaxSize(bytesPerHalfSecond * (m_stabilityModeEnabled ? kBufferHalfSecondsStability : kBufferHalfSecondsNormal));
-    m_audioStarted = false;
-    m_audioState = QAudio::StoppedState;
-    m_audioError = QtAudio::NoError;
-    m_currentPipelineStartupProfile = startupProfile;
-    const bool requestedExclusiveMode = m_exclusiveModeEnabled && !m_stabilityModeEnabled;
-
-    const qsizetype stabilitySinkBufferSize = qMax<qsizetype>(
-        startupThresholdBytes(),
-        static_cast<qsizetype>(m_decoderPcmFormat.bytesPerFrame())
-            * m_decoderPcmFormat.sampleRate
-            * kStabilityModeOutputBufferMs / 1000);
-    const qsizetype sinkBufferSize = m_stabilityModeEnabled
-        ? stabilitySinkBufferSize
-        : qMax<qsizetype>(startupThresholdBytes(), bytesPerHalfSecond / 2);
-    configureAudioWorker(newSessionId, device, sinkBufferSize,
-                         startMutedForFadeIn, injectStartupSilence,
-                         discardWarmupFrames, startupSilenceMsOverride,
-                         warmupDiscardMsOverride, pcmFadeInDurationMsOverride,
-                         streamFadeInDelayMs, activeSwitchBoundaryPolicy,
-                         artifactTracking, requestedExclusiveMode,
-                         activeSwitchRebuildStartup, startupProfile,
-                         spatialStaticBedRequested);
-
 
     PlayerLogger::log(QStringLiteral("player"),
                       QStringLiteral("startPipeline decoderMode=%1 realtime=%2 initialBurstSeconds=%3 realtimeSetting=%4 libavSetting=%5 pipelineStartProfile=%6")
@@ -1281,6 +1299,7 @@ void WindowsWasapiAudioPlayer::startPipeline(qint64 startPositionMs, PipelineSta
         m_pendingSourceSwitchStartup = false;
     }
     m_hasStartedPlaybackThisRun = true;
+    return {};
 }
 
 QStringList WindowsWasapiAudioPlayer::prepareDecoderArgs(qint64 startPositionMs,
@@ -1368,7 +1387,7 @@ QStringList WindowsWasapiAudioPlayer::prepareDecoderArgs(qint64 startPositionMs,
     return arguments;
 }
 
-void WindowsWasapiAudioPlayer::configureAudioWorker(
+bool WindowsWasapiAudioPlayer::configureAudioWorker(
     int sessionId,
     const QAudioDevice &device,
     qsizetype sinkBufferSize,
@@ -1381,13 +1400,13 @@ void WindowsWasapiAudioPlayer::configureAudioWorker(
     int streamFadeInDelayMs,
     const ActiveSwitchBoundaryPolicy &activeSwitchBoundaryPolicy,
     const WasapiArtifactTrackingConfig &artifactTracking,
-    bool requestedExclusiveMode,
+    bool selectedExclusiveMode,
     bool activeSwitchRebuildStartup,
     PipelineStartupProfile startupProfile,
     bool spatialStaticBedRequested)
 {
     if (!m_audioWorker) {
-        return;
+        return true;
     }
 
     if (activeSwitchRebuildStartup) {
@@ -1397,6 +1416,7 @@ void WindowsWasapiAudioPlayer::configureAudioWorker(
                               .arg(sinkBufferSize)
                               .arg(startupThresholdBytes()));
     }
+    bool formatRejected = false;
     QMetaObject::invokeMethod(m_audioWorker,
                               [worker = m_audioWorker,
                                pendingSessionId = sessionId,
@@ -1415,7 +1435,8 @@ void WindowsWasapiAudioPlayer::configureAudioWorker(
                                streamFadeInDelayMs,
                                activeSwitchBoundaryPolicy,
                                artifactTracking,
-                               exclusiveMode = requestedExclusiveMode,
+                               selectedExclusiveMode,
+                               &formatRejected,
                                stabilityMode = m_stabilityModeEnabled,
                                spatialStaticBedRequested] {
                                   worker->configureOutput(pendingSessionId,
@@ -1434,11 +1455,17 @@ void WindowsWasapiAudioPlayer::configureAudioWorker(
                                                           streamFadeInDelayMs,
                                                           activeSwitchBoundaryPolicy,
                                                           artifactTracking,
-                                                          exclusiveMode,
+                                                          selectedExclusiveMode,
                                                           stabilityMode,
-                                                          spatialStaticBedRequested);
+                                                          spatialStaticBedRequested,
+                                                          true);
+                                  formatRejected = worker->exclusiveFormatRejected();
                               },
                               Qt::BlockingQueuedConnection);
+    if (formatRejected) {
+        return false;
+    }
+    const bool requestedExclusiveMode = m_exclusiveModeEnabled && !m_stabilityModeEnabled;
     syncExclusiveModeStateFromWorker(requestedExclusiveMode, pipelineStartupProfileName(startupProfile));
     emit outputFormatChanged(m_outputDeviceDescription, m_outputFormat);
     if (activeSwitchRebuildStartup) {
@@ -1446,6 +1473,7 @@ void WindowsWasapiAudioPlayer::configureAudioWorker(
                           QStringLiteral("activeSwitchRebuildTiming marker=configureOutput-invoke-done session=%1")
                               .arg(sessionId));
     }
+    return true;
 }
 
 void WindowsWasapiAudioPlayer::startDecoderWorker(qint64 startPositionMs,
