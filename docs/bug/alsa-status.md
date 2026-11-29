@@ -2,6 +2,22 @@
 
 本文件跟踪 Linux ALSA 音频后端的开发进度和已知问题。
 
+## 当前验证：2026-11-29（原生 ALSA 输出）
+
+- Linux 直接使用选中的 ALSA PCM（默认 `default`，独占默认 `hw:0`）协商输出。Qt Multimedia 未枚举设备时，仍能尝试原生 PCM。
+- 设备打开失败时显示设备名、ALSA 错误和排查方向。协商使用同一组格式、采样率和声道约束，应用参数失败时停止启动。
+- PASS：自编译 FFmpeg 9.1 / libav 的 Debug 构建和 `AudioPlayerTests`。
+  命令：`cmake --build /workspace/scratch/audio-strict-build --parallel 3 --target AudioPlayer AudioPlayerTests`，
+  `QT_QPA_PLATFORM=offscreen ctest --test-dir /workspace/scratch/audio-strict-build --output-on-failure --no-tests=error -R '^AudioPlayerTests$'`。
+- PASS（虚拟 PCM）：用 `ALSA_CONFIG_PATH=/workspace/scratch/audio-linux-alsa/virtual.conf` 和离屏播放器，
+  打开带空格文件名的 WAV，完成暂停、恢复、跳转至 12000 ms 和停止。输出了 16 位 PCM。
+  报告：`/workspace/scratch/audio-linux-alsa/control.json`。
+  同目录的 `short24.json` 对应 24 位打包输出，开头 1200 字节与源 PCM 一致。
+- PASS（预期失败检查）：`unavailable.conf` 模拟设备不可用，应用记录 `DeviceNotFound` 和 `default`
+  设备错误，未开始播放。报告：`/workspace/scratch/audio-linux-alsa/unavailable.json`。
+- INCONCLUSIVE：真实声卡、独占模式、设备切换和扬声器输出。云端无物理声卡，虚拟 PCM
+  只验证应用到 ALSA 插件的数据路径。原应用报告的端点判定保持 INCONCLUSIVE。
+
 ## Status refresh: 2026-06-04
 
 - 当前状态：基础实现完成，待 Ubuntu 环境编译验证

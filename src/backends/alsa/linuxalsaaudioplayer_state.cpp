@@ -10,9 +10,7 @@
 #include "playbacksourceservice.h"
 #include "playerlogger.h"
 
-#include <QAudioDevice>
 #include <QFileInfo>
-#include <QMediaDevices>
 #include <QThread>
 #include <QTimer>
 
@@ -278,13 +276,22 @@ bool LinuxAlsaAudioPlayer::reconfigureAlsaDevice()
 
     snd_pcm_hw_params_t *params;
     snd_pcm_hw_params_alloca(&params);
-    snd_pcm_hw_params_any(m_pcmHandle, params);
-    snd_pcm_hw_params_set_access(m_pcmHandle, params, SND_PCM_ACCESS_RW_INTERLEAVED);
-    snd_pcm_hw_params_set_format(m_pcmHandle, params, m_alsaFormat);
-    snd_pcm_hw_params_set_rate(m_pcmHandle, params, m_outputPcmFormat.sampleRate, 0);
-    snd_pcm_hw_params_set_channels(m_pcmHandle, params, m_outputPcmFormat.channelCount);
-
-    int err = snd_pcm_hw_params(m_pcmHandle, params);
+    int err = snd_pcm_hw_params_any(m_pcmHandle, params);
+    if (err >= 0) {
+        err = snd_pcm_hw_params_set_access(m_pcmHandle, params, SND_PCM_ACCESS_RW_INTERLEAVED);
+    }
+    if (err >= 0) {
+        err = snd_pcm_hw_params_set_format(m_pcmHandle, params, m_alsaFormat);
+    }
+    if (err >= 0) {
+        err = snd_pcm_hw_params_set_rate(m_pcmHandle, params, m_outputPcmFormat.sampleRate, 0);
+    }
+    if (err >= 0) {
+        err = snd_pcm_hw_params_set_channels(m_pcmHandle, params, m_outputPcmFormat.channelCount);
+    }
+    if (err >= 0) {
+        err = snd_pcm_hw_params(m_pcmHandle, params);
+    }
     if (err < 0) {
         PlayerLogger::log(QStringLiteral("alsa"),
                           QStringLiteral("reconfigureAlsaDevice hw_params failed: %1")
@@ -510,122 +517,73 @@ void LinuxAlsaAudioPlayer::startPipeline(qint64 startPositionMs,
     m_decoderSessionId++;
     m_bufferGeneration++;
 
-    QAudioFormat format = selectOutputFormat(&m_outputPcmFormat);
-    if (!format.isValid()) {
-        emit errorOccurred(PlaybackError::FormatNotSupported, tr("Failed to select output format"));
-        return;
+    QString deviceId = QString::fromUtf8(m_selectedOutputDeviceId);
+    if (deviceId.isEmpty()) {
+        deviceId = m_exclusiveModeEnabled ? QStringLiteral("hw:0") : QStringLiteral("default");
     }
 
-    m_outputFormat = format;
-    m_decoderPcmFormat = decoderFormatForOutput(m_outputPcmFormat);
-
-    bool usesDefault = false;
-    QAudioDevice device = resolveOutputDevice(&usesDefault);
-    m_outputDeviceDescription = device.description();
-
-    bool exclusive = m_exclusiveModeEnabled;
-    QString deviceId = usesDefault ? (exclusive ? QStringLiteral("hw:0") : QStringLiteral("default"))
-                                   : QString::fromUtf8(m_selectedOutputDeviceId);
-
-    if (profile == PipelineStartupProfile::SeekResume && m_pcmHandle) {
+    bool exclusive = m_exclusiveModeEnabled && deviceId.startsWith(QStringLiteral("hw:"));
+    const bool canReuseDevice = profile == PipelineStartupProfile::SeekResume && m_pcmHandle;
+    if (canReuseDevice) {
         snd_pcm_drop(m_pcmHandle);
+    }
 
-        if (!reconfigureAlsaDevice()) {
-            closeAlsaDevice();
-            m_pcmHandle = openAlsaDevice(deviceId, exclusive);
-            if (!m_pcmHandle && exclusive) {
-                QString plugDevice = deviceId;
-                if (plugDevice.startsWith(QStringLiteral("hw:"))) {
-                    plugDevice = QStringLiteral("plughw:") + plugDevice.mid(3);
-                } else {
-                    plugDevice = QStringLiteral("plughw:0");
-                }
-                m_pcmHandle = openAlsaDevice(plugDevice, false);
-                if (!m_pcmHandle) {
-                    m_pcmHandle = openAlsaDevice(QStringLiteral("default"), false);
-                }
-            }
-            if (!m_pcmHandle) {
-                emit errorOccurred(PlaybackError::DeviceNotFound, tr("Failed to open ALSA device"));
-                return;
-            }
+    if (!canReuseDevice || !reconfigureAlsaDevice()) {
+        closeAlsaDevice();
+        QString openError;
+        const bool tryExclusiveFallback = m_exclusiveModeEnabled;
+        m_pcmHandle = openAlsaDevice(deviceId, exclusive, openError);
+        if (!m_pcmHandle && tryExclusiveFallback) {
+            const QString plugDevice = deviceId.startsWith(QStringLiteral("hw:"))
+                ? QStringLiteral("plughw:") + deviceId.mid(3)
+                : QStringLiteral("plughw:0");
             exclusive = false;
-
-            auto negotiationResult = AlsaFormatNegotiator::negotiate(
-                m_pcmHandle, m_sourceSampleRate, m_sourceBitDepth,
-                m_sourceChannelCount, exclusive, m_exactPlaybackEnabled);
-            if (!negotiationResult.success) {
-                closeAlsaDevice();
-                emit errorOccurred(PlaybackError::FormatNotSupported, tr("ALSA format negotiation failed"));
-                return;
+            if (plugDevice != deviceId) {
+                deviceId = plugDevice;
+                m_pcmHandle = openAlsaDevice(deviceId, false, openError);
             }
-
-            m_alsaFormat = negotiationResult.alsaFormat;
-            m_outputFormat = negotiationResult.qtFormat;
-            m_outputPcmFormat.sampleRate = negotiationResult.actualRate;
-            m_outputPcmFormat.channelCount = negotiationResult.actualChannels;
-            m_decoderPcmFormat = decoderFormatForOutput(m_outputPcmFormat);
-
-            snd_pcm_hw_params_t *params;
-            snd_pcm_hw_params_alloca(&params);
-            snd_pcm_hw_params_any(m_pcmHandle, params);
-            snd_pcm_hw_params_set_access(m_pcmHandle, params, SND_PCM_ACCESS_RW_INTERLEAVED);
-            snd_pcm_hw_params_set_format(m_pcmHandle, params, m_alsaFormat);
-            snd_pcm_hw_params_set_rate(m_pcmHandle, params, negotiationResult.actualRate, 0);
-            snd_pcm_hw_params_set_channels(m_pcmHandle, params, negotiationResult.actualChannels);
-            snd_pcm_hw_params(m_pcmHandle, params);
-            snd_pcm_prepare(m_pcmHandle);
-        }
-    } else {
-        m_pcmHandle = openAlsaDevice(deviceId, exclusive);
-        if (!m_pcmHandle && exclusive) {
-            QString plugDevice = deviceId;
-            if (plugDevice.startsWith(QStringLiteral("hw:"))) {
-                plugDevice = QStringLiteral("plughw:") + plugDevice.mid(3);
-            } else {
-                plugDevice = QStringLiteral("plughw:0");
-            }
-            m_pcmHandle = openAlsaDevice(plugDevice, false);
-            if (!m_pcmHandle) {
-                m_pcmHandle = openAlsaDevice(QStringLiteral("default"), false);
+            if (!m_pcmHandle && deviceId != QStringLiteral("default")) {
+                deviceId = QStringLiteral("default");
+                m_pcmHandle = openAlsaDevice(deviceId, false, openError);
             }
         }
         if (!m_pcmHandle) {
-            emit errorOccurred(PlaybackError::DeviceNotFound, tr("Failed to open ALSA device"));
+            emit errorOccurred(PlaybackError::DeviceNotFound, openError);
             return;
         }
-        exclusive = false;
 
-        auto negotiationResult = AlsaFormatNegotiator::negotiate(
-            m_pcmHandle,
-            m_sourceSampleRate,
-            m_sourceBitDepth,
-            m_sourceChannelCount,
-            exclusive,
-            m_exactPlaybackEnabled);
-
-        if (!negotiationResult.success) {
+        const auto format = AlsaFormatNegotiator::negotiate(
+            m_pcmHandle, m_sourceSampleRate, m_sourceBitDepth,
+            m_sourceChannelCount, exclusive, m_exactPlaybackEnabled);
+        if (!format.success) {
             closeAlsaDevice();
-            emit errorOccurred(PlaybackError::FormatNotSupported, tr("ALSA format negotiation failed"));
+            emit errorOccurred(PlaybackError::FormatNotSupported,
+                               tr("ALSA 输出设备 %1 不支持可用的播放格式。").arg(deviceId));
             return;
         }
 
-        m_alsaFormat = negotiationResult.alsaFormat;
-        m_outputFormat = negotiationResult.qtFormat;
-        m_outputPcmFormat.sampleRate = negotiationResult.actualRate;
-        m_outputPcmFormat.channelCount = negotiationResult.actualChannels;
+        m_alsaFormat = format.alsaFormat;
+        m_outputFormat = format.qtFormat;
+        m_outputPcmFormat = {};
+        m_outputPcmFormat.sampleRate = format.actualRate;
+        m_outputPcmFormat.channelCount = format.actualChannels;
+        m_outputPcmFormat.sampleEncoding = PcmUtils::fromQAudioSampleFormat(format.qtFormat.sampleFormat());
+        if (m_alsaFormat == SND_PCM_FORMAT_S24_3LE) {
+            m_outputPcmFormat.sampleEncoding = PcmSampleEncoding::Int24;
+        }
+        m_outputPcmFormat.validBitsPerSample = AlsaFormatNegotiator::validBitsForFormat(m_alsaFormat);
         m_decoderPcmFormat = decoderFormatForOutput(m_outputPcmFormat);
-
-        snd_pcm_hw_params_t *params;
-        snd_pcm_hw_params_alloca(&params);
-        snd_pcm_hw_params_any(m_pcmHandle, params);
-        snd_pcm_hw_params_set_access(m_pcmHandle, params, SND_PCM_ACCESS_RW_INTERLEAVED);
-        snd_pcm_hw_params_set_format(m_pcmHandle, params, m_alsaFormat);
-        snd_pcm_hw_params_set_rate(m_pcmHandle, params, negotiationResult.actualRate, 0);
-        snd_pcm_hw_params_set_channels(m_pcmHandle, params, negotiationResult.actualChannels);
-        snd_pcm_hw_params(m_pcmHandle, params);
-        snd_pcm_prepare(m_pcmHandle);
+        if (!reconfigureAlsaDevice()) {
+            closeAlsaDevice();
+            emit errorOccurred(PlaybackError::FormatNotSupported,
+                               tr("无法配置 ALSA 输出设备 %1。").arg(deviceId));
+            return;
+        }
     }
+
+    const QString openedDevice = QString::fromUtf8(snd_pcm_name(m_pcmHandle));
+    exclusive = m_exclusiveModeEnabled && openedDevice.startsWith(QStringLiteral("hw:"));
+    m_outputDeviceDescription = openedDevice;
 
     PlayerLogger::log(QStringLiteral("alsa"),
                       QStringLiteral("formatNegotiated rate=%1 channels=%2 format=%3 exclusive=%4 profile=%5")
@@ -645,7 +603,7 @@ void LinuxAlsaAudioPlayer::startPipeline(qint64 startPositionMs,
                                  {QStringLiteral("outputRate"), m_outputPcmFormat.sampleRate},
                                  {QStringLiteral("outputChannels"), m_outputPcmFormat.channelCount},
                                  {QStringLiteral("alsaFormat"), AlsaFormatNegotiator::bytesPerSampleForFormat(m_alsaFormat) * 8},
-                                 {QStringLiteral("exclusive"), m_exclusiveModeEnabled},
+                                 {QStringLiteral("exclusive"), exclusive},
                                  {QStringLiteral("device"), m_outputDeviceDescription},
                              });
 

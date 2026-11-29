@@ -95,9 +95,8 @@ private:
         }
     };
 
-    snd_pcm_t *openAlsaDevice(const QString &deviceId, bool exclusive);
+    snd_pcm_t *openAlsaDevice(const QString &deviceId, bool exclusive, QString &errorMessage);
     void closeAlsaDevice();
-    QAudioFormat selectOutputFormat(PcmStreamFormat *pcmFormat = nullptr) const;
     QAudioDevice resolveOutputDevice(bool *usesDefault = nullptr) const;
     AudioOutputDeviceInfo resolveOutputDeviceInfo(bool *usesDefault = nullptr) const;
     QList<AudioOutputDeviceInfo> enumerateAlsaOutputDevices() const;

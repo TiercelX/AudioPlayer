@@ -4,6 +4,7 @@
 
 #include <QThread>
 #include <QDebug>
+#include <QtEndian>
 
 #include <cstring>
 
@@ -221,7 +222,18 @@ void AlsaOutputWorker::run()
         int effectiveFrameSize = m_deviceFormat.channelCount
             * AlsaFormatNegotiator::bytesPerSampleForFormat(m_alsaFormat);
         snd_pcm_sframes_t frames = data.size() / effectiveFrameSize;
-        snd_pcm_sframes_t written = snd_pcm_writei(m_handle, data.constData(), frames);
+        const char *output = data.constData();
+        QByteArray packed;
+        if (m_alsaFormat == SND_PCM_FORMAT_S24_LE) {
+            // ALSA's 24-in-32 format expects the sample in the low 24 bits.
+            packed.resize(data.size());
+            for (qsizetype offset = 0; offset + sizeof(qint32) <= data.size(); offset += sizeof(qint32)) {
+                const auto sample = qFromLittleEndian<qint32>(data.constData() + offset);
+                qToLittleEndian<qint32>(sample >> 8, packed.data() + offset);
+            }
+            output = packed.constData();
+        }
+        snd_pcm_sframes_t written = snd_pcm_writei(m_handle, output, frames);
 
         if (written < 0) {
             if (handleXrun(written) < 0) {
