@@ -1,6 +1,6 @@
 # FFmpeg Audio-Core Profile
 
-Distribution builds use the slim `audio-core` profile at the FFmpeg version
+Development and distribution builds use the slim `audio-core` profile at the FFmpeg version
 pinned in [versions/ffmpeg.txt](versions/ffmpeg.txt).
 
 ## Guaranteed playback scope
@@ -38,28 +38,20 @@ These are not part of the guaranteed `audio-core` distribution profile:
 
 They may still work with larger FFmpeg builds, but the project should not promise them in the slim profile until they are explicitly covered by automated regression.
 
-## Distribution guidance
+## Build and distribution requirements
 
-- Default app builds must bundle the self-built `runtime-with-ffprobe` audio-core
-  runtime, not a full upstream tool bundle.
-- The audio-core root must contain all of these files:
-  - `bin\ffmpeg.exe`
-  - `bin\ffprobe.exe`
-  - `include\libavformat\avformat.h`
-  - `lib\avformat.lib`
-  - `lib\avcodec.lib`
-  - `lib\avutil.lib`
-  - `lib\swresample.lib`
-- Both bundled tools must report the pinned FFmpeg version. The tag build may
-  prefix the version with `n`. The app build rejects a stale or full-build
-  executable under the audio-core root.
-- `scripts/build-app.ps1` fails before CMake configure when that file set is
-  incomplete. Pass `-FfmpegAudioCoreRoot <root>` only to point at another
-  complete self-built audio-core root.
-- CMake also enforces the same rule on Windows through
-  `AUDIOPLAYER_REQUIRE_FFMPEG_AUDIO_CORE=ON` by default. Set it to `OFF` only
-  for a controlled diagnostic build that intentionally disables the bundled
-  audio-core contract.
+- Configure against a complete self-built `runtime-with-ffprobe` root.
+  CMake requires `bin/ffmpeg` and `bin/ffprobe` (with `.exe` on Windows),
+  the headers for `libavformat`, `libavcodec`, `libavutil`, and
+  `libswresample`, and the four corresponding static libraries
+  (`*.lib` on MSVC or `lib*.a` on Linux).
+- Both tools must report the pinned FFmpeg version. A tag build may prefix
+  the version with `n`. Pass `AUDIOPLAYER_FFMPEG_AUDIO_CORE_ROOT` to CMake
+  when using a different complete self-built root. On Windows, the
+  equivalent `scripts/build-app.ps1` parameter is `-FfmpegAudioCoreRoot`.
+- CMake requires both `AUDIOPLAYER_REQUIRE_FFMPEG_AUDIO_CORE` and
+  `AUDIOPLAYER_REQUIRE_LIBAV_DECODER` to be ON. Configure in a fresh directory
+  or set both to ON explicitly when reusing an older diagnostic build cache.
 - CMake cache variables still name the deploy-time tools, but default builds
   require them to resolve to the same audio-core root:
   - `AUDIOPLAYER_DEPLOY_FFMPEG_EXECUTABLE`
@@ -78,11 +70,11 @@ They may still work with larger FFmpeg builds, but the project should not promis
   3. the corresponding executable on the global `PATH`.
   A path override may therefore point at a shared FFmpeg `bin` directory. The
   global tools are fallback-only and are never copied into the package.
-- The deploy step also prunes Qt Multimedia's bundled FFmpeg backend files from the playable package by default, because this app uses its own external `ffmpeg + QAudioSink` playback path.
+- Windows playable deployment prunes Qt Multimedia's bundled FFmpeg backend files by default. The app has its own FFmpeg audio core, and the two FFmpeg builds have separate version numbers.
 
 ## Runtime deploy profile
 
-The current app runtime only needs one slim `ffmpeg` binary. A minimal `runtime-deploy` profile should keep:
+The minimal `runtime-deploy` profile builds the slim `ffmpeg` tool. Use `runtime-with-ffprobe` for app builds. The minimal profile keeps:
 
 - Protocols:
   - `file`
@@ -158,7 +150,7 @@ If you later want one custom FFmpeg build to cover both deploy and fixture gener
 
 ## Build skeleton
 
-Use [scripts/build-ffmpeg-audio-core.ps1](/K:/Qt/AudioPlayer/scripts/build-ffmpeg-audio-core.ps1:1) to generate a reproducible shell build script for the current `runtime-deploy` profile. It writes a POSIX shell script with the exact configure flags instead of relying on a hand-maintained command line.
+Use [scripts/build-ffmpeg-audio-core.ps1](scripts/build-ffmpeg-audio-core.ps1) to generate a reproducible shell build script for the current `runtime-deploy` profile. It writes a POSIX shell script with the exact configure flags instead of relying on a hand-maintained command line.
 
 For native Windows builds, the same script also supports `-Toolchain msvc -RunBuild`. The checked-in flow assumes:
 
@@ -179,12 +171,6 @@ When `-RunBuild` is used:
 
 ## Build examples
 
-Development builds and CI require the repository-pinned audio core, including
-`ffmpeg`, `ffprobe`, the libav headers, and the static libraries. When reusing a
-CMake cache created by an older diagnostic build, explicitly set both
-`AUDIOPLAYER_REQUIRE_FFMPEG_AUDIO_CORE` and `AUDIOPLAYER_REQUIRE_LIBAV_DECODER`
-to `ON`, or configure in a fresh directory.
-
 On Linux, run `bash scripts/build-ffmpeg-audio-core-linux.sh` from the repository
 root. The default CMake audio-core path is `build-linux/ffmpeg-audio-core`. See the
 [Linux development guide](docs/dev/linux-dev-setup.md) for configure, test, and
@@ -198,7 +184,8 @@ On Windows, build the self-built audio-core runtime, then build the app:
   -Toolchain msvc `
   -RunBuild
 
-.\scripts\build-app.ps1 -BuildDir build-mm -Configuration Release
+.\scripts\build-app.ps1 -BuildDir build-mm -Configuration Debug
+.\scripts\validate-all.ps1 -BuildDir build-mm -Configuration Debug
 ```
 
 If the runtime lives outside the app build directory, point the app build at the

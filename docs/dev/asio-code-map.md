@@ -569,7 +569,7 @@ scripts\test-harness-reports.ps1 -LatestSmoke -BuildDir build-opencode-asio-util
   Report: `build-opencode-asio-utils\cache\logs\player-smoke-20260530-093008-543-19ec8cfc.harness.json`.
   Observed: `asioSelectedDescription=Realtek ASIO`, `asioConfigureRate=48000`,
   `asioActiveSampleRate=48000`, `asioFirstBufferSwitchObserved=True`, `reportResult=PASS`.
-- Branch: `opencode-0528` (current working branch).
+- Branch used for the May 2026 validation above: `opencode-0528`.
 
 ## AsioOutputWorker read-only mapping
 

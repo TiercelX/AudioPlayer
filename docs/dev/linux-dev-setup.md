@@ -4,7 +4,7 @@
 
 ## 系统要求
 
-- Ubuntu 22.04 LTS 或更高版本
+- Linux x64。当前开发 CI 使用 Ubuntu 26.04
 - 至少 4GB 内存
 - 10GB 可用磁盘空间
 - 音频输出设备（声卡、USB DAC 等）
@@ -28,7 +28,7 @@ sudo apt install -y \
     qt6-multimedia-dev
 ```
 
-> **注意**: Ubuntu 24.04+ 的 Qt6 Concurrent 已包含在 `qt6-base-dev` 中，无需单独安装 `qt6-concurrent-dev`。
+CMake 要求 Qt 6.5 或更高版本。Ubuntu 24.04 的系统 Qt 低于这个要求，可按 [Qt SDK 安装步骤](wsl-setup.md#安装依赖和-qt) 使用 `versions/qt.txt` 中的版本，并通过 `CMAKE_PREFIX_PATH` 指定 SDK 根目录。
 
 ### ALSA 开发库
 
@@ -64,9 +64,8 @@ sudo apt update && sudo apt install -y \
 ## 获取代码
 
 ```bash
-git clone <repo-url>
+git clone https://github.com/TiercelX/AudioPlayer.git
 cd AudioPlayer
-git checkout opencode-0528
 ```
 
 ## 构建
@@ -163,7 +162,7 @@ find /usr -name "Qt6Config.cmake" 2>/dev/null
 export CMAKE_PREFIX_PATH=/usr/lib/qt6
 
 # 或在 cmake 命令中指定
-cmake .. -DCMAKE_PREFIX_PATH=/usr/lib/qt6
+cmake -S . -B build-linux -DCMAKE_PREFIX_PATH="/path/to/Qt/gcc_64"
 ```
 
 ### ALSA 找不到
@@ -247,8 +246,8 @@ alsactl monitor
 - [ ] `cmake --version` 显示 3.19 或更高
 - [ ] `pkg-config --modversion Qt6Core` 显示 6.5 或更高
 - [ ] `pkg-config --cflags --libs alsa` 正常输出
-- [ ] `ffmpeg -version` 正常输出
+- [ ] `build-linux/ffmpeg-audio-core/bin/ffmpeg -version` 和 `ffprobe -version`（同目录）与 `versions/ffmpeg.txt` 一致
 - [ ] `aplay -l` 能看到音频设备
-- [ ] `cmake .. -DCMAKE_BUILD_TYPE=Debug` 成功
-- [ ] `cmake --build .` 成功编译
-- [ ] `./AudioPlayer` 能启动并显示界面
+- [ ] CMake 配置成功并报告 `Using self-built FFmpeg audio-core runtime`
+- [ ] 构建和 `AudioPlayerTests` 通过
+- [ ] `./build-linux/AudioPlayer` 能启动并显示界面
