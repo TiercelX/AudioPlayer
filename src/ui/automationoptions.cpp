@@ -5,6 +5,14 @@
 #include "playerlogger.h"
 #if defined(Q_OS_WINDOWS)
 #include "windowsasioaudioplayer.h"
+
+#include <QAudioDevice>
+#include <QDebug>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QMediaDevices>
+#include <QSaveFile>
 #endif
 
 #include <QApplication>
@@ -15,6 +23,73 @@
 #include <QTimer>
 
 #include <memory>
+
+#if defined(Q_OS_WINDOWS)
+namespace {
+
+QJsonObject outputDeviceJson(qsizetype index, const AudioOutputDeviceInfo &device)
+{
+    QJsonValue format(QJsonValue::Null);
+    if (device.preferredFormat.isValid()) {
+        format = QJsonObject{
+            {QStringLiteral("sampleRate"), device.preferredFormat.sampleRate()},
+            {QStringLiteral("channels"), device.preferredFormat.channelCount()},
+            {QStringLiteral("sampleFormat"), static_cast<int>(device.preferredFormat.sampleFormat())},
+        };
+    }
+    return {
+        {QStringLiteral("index"), index},
+        {QStringLiteral("idHex"), QString::fromLatin1(device.id.toHex())},
+        {QStringLiteral("description"), device.description},
+        {QStringLiteral("transport"), device.transport},
+        {QStringLiteral("format"), format},
+    };
+}
+
+} // namespace
+
+std::optional<int> exportWindowsOutputDevicesIfRequested(const QCommandLineParser &parser)
+{
+    const auto option = QStringLiteral("output-devices-json");
+    if (!parser.isSet(option)) {
+        return std::nullopt;
+    }
+
+    QJsonArray wasapi;
+    const auto devices = QMediaDevices::audioOutputs();
+    QJsonValue defaultWasapiIndex(QJsonValue::Null);
+    for (qsizetype index = 0; index < devices.size(); ++index) {
+        const auto &device = devices.at(index);
+        wasapi.append(outputDeviceJson(index, {device.id(), device.description(),
+                                               device.preferredFormat(), QStringLiteral("WASAPI")}));
+        if (device.isDefault()) {
+            defaultWasapiIndex = index;
+        }
+    }
+
+    QJsonArray asio;
+    const auto drivers = WindowsAsioAudioPlayer::availableAsioOutputDevices();
+    for (qsizetype index = 0; index < drivers.size(); ++index) {
+        auto driver = outputDeviceJson(index, drivers.at(index));
+        driver.insert(QStringLiteral("formatEstimated"), true);
+        asio.append(driver);
+    }
+
+    const QJsonDocument report(QJsonObject{
+        {QStringLiteral("schemaVersion"), 1},
+        {QStringLiteral("defaultWasapiIndex"), defaultWasapiIndex},
+        {QStringLiteral("wasapi"), wasapi},
+        {QStringLiteral("asio"), asio},
+    });
+    const QByteArray json = report.toJson();
+    QSaveFile output(parser.value(option));
+    if (!output.open(QIODevice::WriteOnly) || output.write(json) != json.size() || !output.commit()) {
+        qWarning().noquote() << "Cannot write output device inventory:" << output.errorString();
+        return 1;
+    }
+    return 0;
+}
+#endif
 
 std::optional<int> runAsioProbeIfRequested(const QCommandLineParser &parser)
 {
@@ -61,6 +136,9 @@ void registerAutomationOptions(QCommandLineParser &parser)
     parser.addOption(QCommandLineOption(QStringLiteral("stability-mode"),
                                        QStringLiteral("Enable WASAPI stability mode before playback.")));
 #if defined(Q_OS_WINDOWS)
+    parser.addOption(QCommandLineOption(QStringLiteral("output-devices-json"),
+                                       QStringLiteral("Write the WASAPI and ASIO inventory to JSON and exit."),
+                                       QStringLiteral("file")));
     parser.addOption(QCommandLineOption(QStringLiteral("asio-probe-driver"),
                                        QStringLiteral("Probe an ASIO driver init and exit."),
                                        QStringLiteral("clsid")));

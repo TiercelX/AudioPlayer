@@ -219,6 +219,20 @@ options for source selection, output-device listing, initial system or ASIO
 output selection, scheduled output switching, repeated switching, forced output
 refresh, source switching, explicit log path, and explicit report path.
 
+On Windows, export the current WASAPI output devices and registered ASIO drivers
+without starting playback:
+
+```powershell
+$app = Start-Process .\AudioPlayer.exe -Wait -PassThru `
+  -ArgumentList '--output-devices-json', '"windows output devices.json"'
+$app.ExitCode
+```
+
+The file contains zero-based WASAPI and ASIO indices for the existing selection
+options, a nullable default WASAPI index, and device IDs in hexadecimal. ASIO
+formats are estimates from driver discovery. The command exits with code 1 if
+it cannot write the report. The destination directory must already exist.
+
 For expensive review or triage work, prefer producing a compact evidence bundle
 first:
 

@@ -43,6 +43,47 @@ jobs:
         run: ctest --test-dir build-ci -C Debug --output-on-failure --no-tests=error -R '^AudioPlayerTests$'
       - name: Check report schema
         run: ./scripts/test-harness-reports.ps1 -SelfTest
+      - name: Check Windows output inventory export
+        shell: pwsh
+        run: |
+          function Export-OutputInventory([string]$Path) {
+            $app = Start-Process ./build-ci/Debug/AudioPlayer.exe -PassThru `
+              -ArgumentList '--output-devices-json', ('"{0}"' -f $Path)
+            if (!$app.WaitForExit(20000)) {
+              $app.Kill()
+              $app.WaitForExit()
+              throw 'AudioPlayer output inventory command timed out'
+            }
+            return $app.ExitCode
+          }
+
+          $directory = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP ([guid]::NewGuid()))
+          $report = Join-Path $directory.FullName 'Windows output devices.json'
+          if ((Export-OutputInventory $report) -ne 0) {
+            throw 'AudioPlayer could not export the output inventory'
+          }
+          $inventory = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json -AsHashtable
+          if ($inventory.schemaVersion -ne 1 -or !$inventory.Contains('defaultWasapiIndex') -or
+              $inventory.wasapi -isnot [array] -or $inventory.asio -isnot [array]) {
+            throw 'Unexpected output inventory schema'
+          }
+          $defaultIndex = $inventory.defaultWasapiIndex
+          if ($null -ne $defaultIndex -and ($defaultIndex -lt 0 -or $defaultIndex -ge $inventory.wasapi.Count)) {
+            throw 'Invalid default WASAPI index'
+          }
+          for ($index = 0; $index -lt $inventory.wasapi.Count; $index++) {
+            if ($inventory.wasapi[$index].index -ne $index -or $inventory.wasapi[$index].transport -ne 'WASAPI') {
+              throw 'Invalid WASAPI entry'
+            }
+          }
+          for ($index = 0; $index -lt $inventory.asio.Count; $index++) {
+            if ($inventory.asio[$index].index -ne $index -or $inventory.asio[$index].formatEstimated -ne $true) {
+              throw 'Invalid ASIO entry'
+            }
+          }
+          if ((Export-OutputInventory (Join-Path $directory.FullName 'missing/output.json')) -ne 1) {
+            throw 'AudioPlayer did not report an inventory write failure'
+          }
       - name: Upload test logs
         if: always()
         uses: actions/upload-artifact@v7

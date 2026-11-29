@@ -31,6 +31,11 @@ int main(int argc, char *argv[])
     parser.addPositionalArgument(QStringLiteral("source"), QStringLiteral("Optional audio file to load on startup."));
     parser.process(a);
 
+#if defined(Q_OS_WINDOWS)
+    if (const auto inventoryExit = exportWindowsOutputDevicesIfRequested(parser)) {
+        return *inventoryExit;
+    }
+#endif
     if (const auto probeExit = runAsioProbeIfRequested(parser)) {
         return *probeExit;
     }
