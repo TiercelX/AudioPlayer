@@ -150,6 +150,11 @@ if(UNIX AND NOT APPLE)
     )
 endif()
 
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_sources(AudioPlayer PRIVATE src/ui/terminalplayer.cpp)
+    target_compile_definitions(AudioPlayer PRIVATE AUDIOPLAYER_TERMINAL_UI)
+endif()
+
 target_link_libraries(AudioPlayer
     PRIVATE
         Qt::Core

@@ -4,8 +4,19 @@
 #include <QApplication>
 #include <QCommandLineParser>
 
+#ifdef AUDIOPLAYER_TERMINAL_UI
+#include <cstring>
+
+int runTerminalPlayer(int argc, char *argv[]);
+#endif
+
 int main(int argc, char *argv[])
 {
+#ifdef AUDIOPLAYER_TERMINAL_UI
+    if (argc > 1 && std::strcmp(argv[1], "--cli") == 0) {
+        return runTerminalPlayer(argc, argv);
+    }
+#endif
     QApplication a(argc, argv);
 
     QCoreApplication::setApplicationName(QStringLiteral("AudioPlayer"));

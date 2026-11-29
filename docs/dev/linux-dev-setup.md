@@ -88,6 +88,23 @@ AUDIOPLAYER_FFPROBE_PATH="$PWD/build-linux/ffmpeg-audio-core/bin/ffprobe" \
     ./build-linux/AudioPlayer
 ```
 
+## 终端播放器
+
+安装或解压 Linux 测试包后运行：
+
+```bash
+./bin/AudioPlayer --cli
+./bin/AudioPlayer --cli "/path/to/album track.flac"
+```
+
+终端里输入 `open /path/to/album track.flac` 可打开并播放文件。
+`pause` 暂停，`play` 恢复，`seek 90` 跳到第 90 秒，`volume 35` 设置音量，
+`status` 查看进度，`stop` 停止，`quit` 退出。使用源码构建时，保留上文的
+两个工具路径设置，把启动命令改为 `./build-linux/AudioPlayer --cli`。
+
+在脚本中可给出文件参数并把标准输入重定向到 `/dev/null`。
+程序播放完成后退出，打开或播放失败时返回非零退出码。
+
 ## 安装和桌面打开
 
 解压 Ubuntu 测试包后，可从解压目录打开本地音频：

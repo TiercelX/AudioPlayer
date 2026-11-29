@@ -2,6 +2,18 @@
 
 本文件跟踪 Linux ALSA 音频后端的开发进度和已知问题。
 
+## 当前验证：2026-11-29（Linux 终端播放器）
+
+- `AudioPlayer --cli [source]` 通过 Qt Core 启动 Linux ALSA 和内置 libav。
+  终端可打开文件、暂停、恢复、跳转、调音量、查看进度、停止和退出。
+- PASS：strict Debug 构建和 `AudioPlayerTests`。在未设置 `DISPLAY`、
+  `WAYLAND_DISPLAY` 或 `QT_QPA_PLATFORM` 的环境，通过虚拟 PCM 验证
+  伪终端交互与文件名空格处理。不存在的文件返回退出码 1。
+  交互记录：`/workspace/scratch/audio-cli/interactive.log`。
+- PASS：`scripts/test-linux-playback.py` 的五个用例，包括无图形服务时
+  终端播放短文件、完整输出 PCM 并自动退出。证据：
+  `/workspace/scratch/audio-cli-ci/run-ov9qi212/`。实际声卡结果仍为 INCONCLUSIVE。
+
 ## 当前验证：2026-11-29（跳转与输出刷新）
 
 - ALSA 进度使用源文件时间轴。跳转和重建之后保留起点，并从已写入帧中扣除 ALSA 报告的排队延迟。

@@ -9,6 +9,8 @@ AudioPlayer 是一个 Qt 6 / C++ 桌面音频播放器。这个仓库的开发�
 - Windows 使用 Visual Studio 2026 x64、Qt MSVC x64 和 MSYS2。按 [FFmpeg 音频核心构建示例](FFMPEG_AUDIO_CORE.md#build-examples) 生成依赖，再用 [PowerShell 验证流程](docs/dev/harness.md) 构建、运行单测和检查报告。
 - Linux 的依赖安装、Debug 构建、单测和启动命令见 [Linux 开发指南](docs/dev/linux-dev-setup.md)。使用 WSL2 时见 [WSL 开发指南](docs/dev/wsl-setup.md)。
 
+Linux 可以用 `./bin/AudioPlayer --cli` 启动[终端播放器](docs/dev/linux-dev-setup.md#终端播放器)。
+
 ## 项目状态
 
 - [验证与打包状态](docs/bug/harness-report-status.md) 记录已验证的版本、运行链接和设备测试边界。[Release test packages](.github/workflows/release-packages.yml) 生成 Windows 与 Ubuntu x64 测试包。

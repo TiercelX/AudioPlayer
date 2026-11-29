@@ -24,6 +24,19 @@ def write_fixture(path, sample_width, frames):
     return pcm
 
 
+def file_pcm_configuration(raw_file):
+    return f'''pcm.null {{
+    type null
+}}
+pcm.!default {{
+    type file
+    slave.pcm "null"
+    file {json.dumps(str(raw_file))}
+    format "raw"
+}}
+'''
+
+
 def run_player(app, source, case_dir, alsa_config, environment):
     config = case_dir / "alsa.conf"
     config.write_text(alsa_config, encoding="utf-8")
@@ -71,16 +84,7 @@ def main():
         source = case_dir / "test audio.wav"
         expected = write_fixture(source, sample_width, frames)
         raw_file = case_dir / "submitted.raw"
-        config = f'''pcm.null {{
-    type null
-}}
-pcm.!default {{
-    type file
-    slave.pcm "null"
-    file {json.dumps(str(raw_file))}
-    format "raw"
-}}
-'''
+        config = file_pcm_configuration(raw_file)
         report, log = run_player(app, source, case_dir, config, environment)
         if not report["playbackStarted"] or "libavSeek seekTo" not in log:
             raise RuntimeError(f"{name}: playback did not start through libav")
@@ -110,6 +114,27 @@ pcm.!default {{
     if report["result"] != "FAIL" or not report["backendErrorsOccurred"] or "finalizePlayback" in log:
         raise RuntimeError("invalid-audio: the decode error was not reported")
     print("invalid-audio: PASS")
+
+    case_dir = output / "headless-cli"
+    case_dir.mkdir()
+    source = output / "short-16bit" / "test audio.wav"
+    raw_file = case_dir / "submitted.raw"
+    cli_config = case_dir / "alsa.conf"
+    gui_pcm = output / "short-16bit" / "submitted.raw"
+    cli_config.write_text(file_pcm_configuration(raw_file), encoding="utf-8")
+    cli_environment = {**environment, "ALSA_CONFIG_PATH": str(cli_config),
+                       "AUDIOPLAYER_LOG_DIR": str(case_dir / "logs")}
+    for name in ("DISPLAY", "WAYLAND_DISPLAY", "QT_QPA_PLATFORM"):
+        cli_environment.pop(name, None)
+    with (case_dir / "terminal.log").open("w", encoding="utf-8") as log:
+        subprocess.run([app, "--cli", source], env=cli_environment,
+                       stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                       timeout=15, check=True)
+    if "Finished" not in (case_dir / "terminal.log").read_text(encoding="utf-8").splitlines():
+        raise RuntimeError("headless-cli: playback did not finish")
+    if raw_file.read_bytes() != gui_pcm.read_bytes():
+        raise RuntimeError("headless-cli: submitted PCM differs from the fixture")
+    print("headless-cli: PASS")
 
 
 if __name__ == "__main__":
