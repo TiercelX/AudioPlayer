@@ -126,8 +126,8 @@ private:
                                  const QString &reason);
     void applyActiveOutputSwitch();
     void resetActiveOutputSwitch(const QString &reason);
-    bool isActiveOutputSwitchInProgress() const;
 
+    void handleOutputPosition(int sessionId, quint64 generation, qint64 offsetMs, qint64 elapsedMs);
     void handleDecoderDataAvailable(int sessionId);
     void handleDecoderError(int sessionId, const QString &message);
     void handleDecoderFinished(int sessionId, int exitCode, int exitStatus, const QString &stderrText);
@@ -167,9 +167,7 @@ private:
 
     bool m_outputRecoveryPending = false;
     int m_outputRecoveryAttempt = 0;
-    int m_outputRecoveryExpectedSessionId = 0;
-    qint64 m_outputRecoveryPositionMs = 0;
-    quint64 m_outputRecoveryGeneration = 0;
+    qint64 m_playbackPositionMs = 0;
 
     ActiveOutputSwitchTransaction m_activeOutputSwitch;
 

@@ -87,6 +87,8 @@ void LinuxAlsaAudioPlayer::setSource(const QString &filePath,
         return;
     }
 
+    resetActiveOutputSwitch(QStringLiteral("source-changed"));
+    m_playbackPositionMs = 0;
     m_sourcePath = filePath;
     m_sourceChannelCount = sourceChannelCount;
     m_sourceSampleRate = sourceSampleRate;
@@ -133,9 +135,11 @@ void LinuxAlsaAudioPlayer::play()
         return;
     }
 
+    const auto profile = m_playbackState == PlaybackState::Paused
+        ? PipelineStartupProfile::SeekResume
+        : PipelineStartupProfile::NormalStart;
     teardownPipeline();
-    startPipeline(m_outputRecoveryPositionMs);
-    m_outputRecoveryPositionMs = 0;
+    startPipeline(m_playbackPositionMs, profile);
 }
 
 void LinuxAlsaAudioPlayer::pause()
@@ -155,6 +159,8 @@ void LinuxAlsaAudioPlayer::pause()
 
 void LinuxAlsaAudioPlayer::stop()
 {
+    resetActiveOutputSwitch(QStringLiteral("stopped"));
+    m_playbackPositionMs = 0;
     if (m_playbackState == PlaybackState::Stopped) {
         return;
     }
@@ -171,17 +177,18 @@ void LinuxAlsaAudioPlayer::seek(qint64 positionMs)
 
     if (m_playbackState == PlaybackState::Stopped) {
         const qint64 clamped = qMax<qint64>(0, positionMs);
-        m_outputRecoveryPositionMs = clamped;
+        m_playbackPositionMs = clamped;
         emit positionChanged(clamped);
         PlayerLogger::log(QStringLiteral("alsa"),
                           QStringLiteral("seek stored for stopped state positionMs=%1").arg(clamped));
         return;
     }
 
+    resetActiveOutputSwitch(QStringLiteral("seek"));
     if (m_playbackState == PlaybackState::Paused) {
         teardownPipeline();
-        m_outputRecoveryPositionMs = qMax<qint64>(0, positionMs);
-        startPipeline(m_outputRecoveryPositionMs, PipelineStartupProfile::SeekResume);
+        m_playbackPositionMs = qMax<qint64>(0, positionMs);
+        emit positionChanged(m_playbackPositionMs);
         return;
     }
 

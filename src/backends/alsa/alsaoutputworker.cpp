@@ -129,6 +129,7 @@ void AlsaOutputWorker::run()
 {
     const int bufferFrameSize = m_bufferFormat.bytesPerFrame();
     bool primed = false;
+    qint64 previousPositionMs = 0;
     while (m_running) {
         if (m_paused) {
             QThread::msleep(10);
@@ -263,7 +264,13 @@ void AlsaOutputWorker::run()
 
         emitAudioLevels(data);
 
-        qint64 positionMs = m_processedFrames * 1000 / m_deviceFormat.sampleRate;
+        snd_pcm_sframes_t delay = 0;
+        if (snd_pcm_delay(m_handle, &delay) < 0) {
+            delay = 0;
+        }
+        const qint64 playedFrames = qMax<qint64>(0, m_processedFrames - qMax<snd_pcm_sframes_t>(0, delay));
+        const qint64 positionMs = qMax(previousPositionMs, playedFrames * 1000 / m_deviceFormat.sampleRate);
+        previousPositionMs = positionMs;
         emit positionUpdated(m_sessionId, positionMs);
     }
 }
