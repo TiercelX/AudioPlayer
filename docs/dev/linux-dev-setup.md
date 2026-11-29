@@ -4,10 +4,10 @@
 
 ## 系统要求
 
-- Ubuntu 22.04 LTS 或更高版本
+- Linux x64。当前开发 CI 使用 Ubuntu 26.04
 - 至少 4GB 内存
 - 10GB 可用磁盘空间
-- 音频输出设备（声卡、USB DAC 等）
+- 验证实际音频输出时需要声卡或 USB DAC
 
 > **WSL 用户**: 请参阅 [WSL 设置指南](wsl-setup.md) 了解 WSL2 特有的配置步骤和限制。
 
@@ -28,7 +28,7 @@ sudo apt install -y \
     qt6-multimedia-dev
 ```
 
-> **注意**: Ubuntu 24.04+ 的 Qt6 Concurrent 已包含在 `qt6-base-dev` 中，无需单独安装 `qt6-concurrent-dev`。
+CMake 要求 Qt 6.5 或更高版本。Ubuntu 24.04 的系统 Qt 低于这个要求，可按 [Qt SDK 安装步骤](wsl-setup.md#安装依赖和-qt) 使用 `versions/qt.txt` 中的版本，并通过 `CMAKE_PREFIX_PATH` 指定 SDK 根目录。
 
 ### ALSA 开发库
 
@@ -36,11 +36,13 @@ sudo apt install -y \
 sudo apt install -y libasound2-dev
 ```
 
-### FFmpeg 工具
+### 自编译 FFmpeg 音频核心
 
 ```bash
-sudo apt install -y ffmpeg
+sudo apt install -y nasm curl xz-utils
 ```
+
+应用构建需要仓库锁定版本的 `ffmpeg`、`ffprobe` 和 libav 静态库。克隆后使用下面的构建脚本生成它们。
 
 ### 可选：PulseAudio 开发库
 
@@ -56,30 +58,79 @@ sudo apt install -y libpulse-dev
 sudo apt update && sudo apt install -y \
     build-essential cmake git pkg-config \
     qt6-base-dev qt6-multimedia-dev \
-    libasound2-dev ffmpeg
+    libasound2-dev nasm curl xz-utils
 ```
 
 ## 获取代码
 
 ```bash
-git clone <repo-url>
+git clone https://github.com/TiercelX/AudioPlayer.git
 cd AudioPlayer
-git checkout opencode-0528
 ```
 
 ## 构建
 
 ```bash
-mkdir build-linux && cd build-linux
-cmake .. -DCMAKE_BUILD_TYPE=Debug
-cmake --build . --parallel $(nproc)
+bash scripts/build-ffmpeg-audio-core-linux.sh
+cmake -S . -B build-linux -DCMAKE_BUILD_TYPE=Debug \
+    -DAUDIOPLAYER_FFMPEG_AUDIO_CORE_ROOT="$PWD/build-linux/ffmpeg-audio-core" \
+    -DAUDIOPLAYER_REQUIRE_FFMPEG_AUDIO_CORE=ON \
+    -DAUDIOPLAYER_REQUIRE_LIBAV_DECODER=ON
+cmake --build build-linux --parallel "$(nproc)"
+QT_QPA_PLATFORM=offscreen ctest --test-dir build-linux --output-on-failure --no-tests=error
 ```
 
 ## 运行
 
 ```bash
-./AudioPlayer
+AUDIOPLAYER_FFMPEG_PATH="$PWD/build-linux/ffmpeg-audio-core/bin/ffmpeg" \
+AUDIOPLAYER_FFPROBE_PATH="$PWD/build-linux/ffmpeg-audio-core/bin/ffprobe" \
+    ./build-linux/AudioPlayer
 ```
+
+## 终端播放器
+
+安装或解压 Linux 测试包后运行：
+
+```bash
+./bin/AudioPlayer --cli
+./bin/AudioPlayer --cli "/path/to/album track.flac"
+```
+
+终端里输入 `open /path/to/album track.flac` 可打开并播放文件。
+`pause` 暂停，`play` 恢复，`seek 90` 跳到第 90 秒，`volume 35` 设置音量，
+`status` 查看进度，`stop` 停止，`quit` 退出。使用源码构建时，保留上文的
+两个工具路径设置，把启动命令改为 `./build-linux/AudioPlayer --cli`。
+
+在脚本中可给出文件参数并把标准输入重定向到 `/dev/null`。
+程序播放完成后退出，打开或播放失败时返回非零退出码。
+
+## 安装和桌面打开
+
+解压 Ubuntu 测试包后，可从解压目录打开本地音频：
+
+```bash
+./bin/AudioPlayer "/path/to/sample.flac"
+```
+
+从源码安装可执行 `cmake --install build-linux --prefix /path/to/prefix`。
+安装会把仓库自编译的工具放在 `bin/audioplayer-tools/`，并在
+`share/applications/` 提供 AudioPlayer 的桌面条目。桌面会话需要能从
+`PATH` 找到该前缀下的 `AudioPlayer`，且前缀的 `share` 目录应在
+`XDG_DATA_DIRS` 中。直接运行解压包中的程序时可继续使用上面的命令。
+安装版把缓存和日志默认写入 `${XDG_CACHE_HOME:-$HOME/.cache}/AudioPlayer`，
+便于从只读安装目录启动。源码构建目录仍保留自己的 `cache/`。
+
+## 无声卡播放烟测
+
+```bash
+python3 scripts/test-linux-playback.py build-linux/AudioPlayer \
+    build-linux/ffmpeg-audio-core build-linux/linux-playback-smoke
+```
+
+脚本生成短 WAV、24 位 WAV 和损坏文件，并用进程独立的 ALSA 配置检查
+PCM、自然结束及设备或解码错误。日志与报告写在输出目录中。实际声卡
+验证使用下列设备检查。
 
 ## 验证 ALSA 设备
 
@@ -155,7 +206,7 @@ find /usr -name "Qt6Config.cmake" 2>/dev/null
 export CMAKE_PREFIX_PATH=/usr/lib/qt6
 
 # 或在 cmake 命令中指定
-cmake .. -DCMAKE_PREFIX_PATH=/usr/lib/qt6
+cmake -S . -B build-linux -DCMAKE_PREFIX_PATH="/path/to/Qt/gcc_64"
 ```
 
 ### ALSA 找不到
@@ -239,8 +290,8 @@ alsactl monitor
 - [ ] `cmake --version` 显示 3.19 或更高
 - [ ] `pkg-config --modversion Qt6Core` 显示 6.5 或更高
 - [ ] `pkg-config --cflags --libs alsa` 正常输出
-- [ ] `ffmpeg -version` 正常输出
+- [ ] `build-linux/ffmpeg-audio-core/bin/ffmpeg -version` 和 `ffprobe -version`（同目录）与 `versions/ffmpeg.txt` 一致
 - [ ] `aplay -l` 能看到音频设备
-- [ ] `cmake .. -DCMAKE_BUILD_TYPE=Debug` 成功
-- [ ] `cmake --build .` 成功编译
-- [ ] `./AudioPlayer` 能启动并显示界面
+- [ ] CMake 配置成功并报告 `Using self-built FFmpeg audio-core runtime`
+- [ ] 构建和 `AudioPlayerTests` 通过
+- [ ] `./build-linux/AudioPlayer` 能启动并显示界面

@@ -128,7 +128,6 @@ jobs:
             -DAUDIOPLAYER_REQUIRE_LIBAV_DECODER=ON
           cmake --build build-release --parallel 2 --target AudioPlayer AudioPlayerTests
           cmake --install build-release --prefix "$PWD/package"
-          install -m 755 build-linux/ffmpeg-audio-core/bin/{ffmpeg,ffprobe} package/bin/
       - name: Run unit tests
         env:
           QT_QPA_PLATFORM: offscreen
@@ -136,8 +135,10 @@ jobs:
       - name: Verify and archive the playable bundle
         run: |
           unset LD_LIBRARY_PATH QT_PLUGIN_PATH QT_QPA_PLATFORM_PLUGIN_PATH
-          package/bin/ffmpeg -version
-          package/bin/ffprobe -version
+          package/bin/audioplayer-tools/ffmpeg -version
+          package/bin/audioplayer-tools/ffprobe -version
+          test -f package/share/applications/io.github.TiercelX.AudioPlayer.desktop
+          env -u DISPLAY -u WAYLAND_DISPLAY -u QT_QPA_PLATFORM package/bin/AudioPlayer --cli --help
           QT_QPA_PLATFORM=xcb timeout 20s xvfb-run -a package/bin/AudioPlayer --quit-after-ms 500
           printf '%s\n' "$GITHUB_SHA" > package/BUILD-COMMIT.txt
           tar -czf "AudioPlayer-ubuntu-x64-$GITHUB_SHA.tar.gz" -C package .

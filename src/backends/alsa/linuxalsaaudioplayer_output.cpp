@@ -10,28 +10,24 @@
 
 #include <cstring>
 
-snd_pcm_t *LinuxAlsaAudioPlayer::openAlsaDevice(const QString &deviceId, bool exclusive)
+snd_pcm_t *LinuxAlsaAudioPlayer::openAlsaDevice(const QString &deviceId,
+                                                 bool exclusive,
+                                                 QString &errorMessage)
 {
     snd_pcm_t *handle = nullptr;
-    int err;
-
-    QString deviceName = deviceId;
-    if (deviceName.isEmpty()) {
-        deviceName = exclusive ? QStringLiteral("hw:0") : QStringLiteral("default");
-    }
-
-    err = snd_pcm_open(&handle, deviceName.toUtf8().constData(), SND_PCM_STREAM_PLAYBACK, 0);
-    if (err < 0) {
+    const int error = snd_pcm_open(&handle, deviceId.toUtf8().constData(), SND_PCM_STREAM_PLAYBACK, 0);
+    if (error < 0) {
+        const QString reason = QString::fromLocal8Bit(snd_strerror(error));
+        errorMessage = tr("无法打开 ALSA 输出设备 %1：%2。请检查系统音频设置，或选择其他输出设备。")
+                           .arg(deviceId, reason);
         PlayerLogger::log(QStringLiteral("alsa"),
-                          QStringLiteral("openDevice failed device=%1 error=%2")
-                              .arg(deviceName)
-                              .arg(snd_strerror(err)));
+                          QStringLiteral("openDevice failed device=%1 error=%2").arg(deviceId, reason));
         return nullptr;
     }
 
     PlayerLogger::log(QStringLiteral("alsa"),
                       QStringLiteral("openDevice success device=%1 exclusive=%2")
-                          .arg(deviceName)
+                          .arg(deviceId)
                           .arg(exclusive));
 
     return handle;
@@ -43,65 +39,6 @@ void LinuxAlsaAudioPlayer::closeAlsaDevice()
         snd_pcm_close(m_pcmHandle);
         m_pcmHandle = nullptr;
     }
-}
-
-QAudioFormat LinuxAlsaAudioPlayer::selectOutputFormat(PcmStreamFormat *pcmFormat) const
-{
-    QAudioDevice device = resolveOutputDevice();
-    if (device.isNull()) {
-        return QAudioFormat();
-    }
-
-    QAudioFormat preferred = device.preferredFormat();
-    QAudioFormat requested = preferred;
-
-    if (m_sourceSampleRate > 0 && m_exclusiveModeEnabled && m_exactPlaybackEnabled) {
-        requested.setSampleRate(m_sourceSampleRate);
-    }
-
-    if (m_sourceChannelCount > 0 && m_sourceChannelCount < requested.channelCount()) {
-        requested.setChannelCount(m_sourceChannelCount);
-    }
-
-    if (pcmFormat) {
-        pcmFormat->sampleRate = requested.sampleRate();
-        pcmFormat->channelCount = requested.channelCount();
-
-        switch (requested.sampleFormat()) {
-        case QAudioFormat::UInt8:
-            pcmFormat->sampleEncoding = PcmSampleEncoding::UInt8;
-            pcmFormat->validBitsPerSample = 8;
-            break;
-        case QAudioFormat::Int16:
-            pcmFormat->sampleEncoding = PcmSampleEncoding::Int16;
-            pcmFormat->validBitsPerSample = 16;
-            break;
-        case QAudioFormat::Int32:
-            pcmFormat->sampleEncoding = PcmSampleEncoding::Int32;
-            pcmFormat->validBitsPerSample = 32;
-            break;
-        case QAudioFormat::Float:
-            pcmFormat->sampleEncoding = PcmSampleEncoding::Float32;
-            pcmFormat->validBitsPerSample = 32;
-            break;
-        default:
-            pcmFormat->sampleEncoding = PcmSampleEncoding::Int16;
-            pcmFormat->validBitsPerSample = 16;
-            break;
-        }
-    }
-
-    return requested;
-}
-
-QString LinuxAlsaAudioPlayer::locateFfmpegExecutable() const
-{
-    QString ffmpegPath = qEnvironmentVariable("AUDIOPLAYER_FFMPEG_PATH");
-    if (!ffmpegPath.isEmpty()) {
-        return ffmpegPath;
-    }
-
-    return QStringLiteral("ffmpeg");
 }
 
 QString LinuxAlsaAudioPlayer::channelLayoutForCount(int channelCount) const

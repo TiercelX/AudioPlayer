@@ -11,19 +11,32 @@ permissions:
 jobs:
   windows:
     runs-on: windows-2025-vs2026
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       QT_QPA_PLATFORM: offscreen
     steps:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/install-qt
-      - name: Configure diagnostic build
+      - uses: msys2/setup-msys2@v2
+        id: msys2
+        with:
+          msystem: MSYS
+          install: make nasm pkgconf
+      - name: Build FFmpeg audio core
+        shell: pwsh
+        env:
+          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
+        run: |
+          ./scripts/build-ffmpeg-audio-core.ps1 -Toolchain msvc -RunBuild `
+            -Msys2ShellPath (Join-Path $env:MSYS2_LOCATION 'msys2_shell.cmd') `
+            -PrefixDir build-ci/ffmpeg-audio-core/runtime-with-ffprobe-msvc
+      - name: Configure Debug build
         shell: pwsh
         run: |
           cmake -S . -B build-ci -G 'Visual Studio 18 2026' -A x64 `
             "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR" `
-            -DAUDIOPLAYER_REQUIRE_FFMPEG_AUDIO_CORE=OFF `
-            -DAUDIOPLAYER_REQUIRE_LIBAV_DECODER=OFF
+            -DAUDIOPLAYER_REQUIRE_FFMPEG_AUDIO_CORE=ON `
+            -DAUDIOPLAYER_REQUIRE_LIBAV_DECODER=ON
       - name: Build app and tests
         run: cmake --build build-ci --config Debug --parallel --target AudioPlayer AudioPlayerTests
       - name: Run unit tests
@@ -49,13 +62,20 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build pkg-config qt6-base-dev qt6-multimedia-dev libasound2-dev ffmpeg
-      - name: Configure diagnostic build
-        run: cmake -S . -B build-ci -G Ninja -DCMAKE_BUILD_TYPE=Debug
+          sudo apt-get install -y nasm ninja-build pkg-config qt6-base-dev qt6-multimedia-dev libasound2-dev
+      - name: Build FFmpeg audio core
+        run: JOBS=2 bash scripts/build-ffmpeg-audio-core-linux.sh
+      - name: Configure Debug build
+        run: |
+          cmake -S . -B build-ci -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+            -DAUDIOPLAYER_REQUIRE_FFMPEG_AUDIO_CORE=ON \
+            -DAUDIOPLAYER_REQUIRE_LIBAV_DECODER=ON
       - name: Build app and tests
         run: cmake --build build-ci --parallel 2 --target AudioPlayer AudioPlayerTests
       - name: Run unit tests
         run: ctest --test-dir build-ci --output-on-failure --no-tests=error -R '^AudioPlayerTests$'
+      - name: Run virtual ALSA playback smoke
+        run: python3 scripts/test-linux-playback.py build-ci/AudioPlayer build-linux/ffmpeg-audio-core build-ci/linux-playback-smoke
       - name: Upload test logs
         if: always()
         uses: actions/upload-artifact@v7
@@ -64,3 +84,6 @@ jobs:
           path: |
             build-ci/test-trace.txt
             build-ci/Testing/Temporary/*.log
+            build-ci/linux-playback-smoke/**/*.json
+            build-ci/linux-playback-smoke/**/*.jsonl
+            build-ci/linux-playback-smoke/**/*.log

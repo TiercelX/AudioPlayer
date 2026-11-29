@@ -2,31 +2,72 @@
 
 本文件跟踪 Linux ALSA 音频后端的开发进度和已知问题。
 
-## Status refresh: 2026-06-04
+## 当前验证：2026-11-29（Linux 终端播放器）
 
-- 当前状态：基础实现完成，待 Ubuntu 环境编译验证
-- 证据限制：尚未在真实 Linux 环境测试
-- 本文件不跟踪：WASAPI/ASIO 后端问题
+- `AudioPlayer --cli [source]` 通过 Qt Core 启动 Linux ALSA 和内置 libav。
+  终端可打开文件、暂停、恢复、跳转、调音量、查看进度、停止和退出。
+- PASS：strict Debug 构建和 `AudioPlayerTests`。在未设置 `DISPLAY`、
+  `WAYLAND_DISPLAY` 或 `QT_QPA_PLATFORM` 的环境，通过虚拟 PCM 验证
+  伪终端交互与文件名空格处理。不存在的文件返回退出码 1。
+  交互记录：`/workspace/scratch/audio-cli/interactive.log`。
+- PASS：`scripts/test-linux-playback.py` 的五个用例，包括无图形服务时
+  终端播放短文件、完整输出 PCM 并自动退出。证据：
+  `/workspace/scratch/audio-cli-ci/run-ov9qi212/`。实际声卡结果仍为 INCONCLUSIVE。
+- PASS：Ubuntu Release 在 `4012406` 构建并上传，包内 `--cli --help`
+  通过无显示服务检查。本地安装版也在未设置工具覆盖时调用包内 FFprobe 并播放完整短 WAV。
+  [Ubuntu Release 验证](https://github.com/TiercelX/AudioPlayer/actions/runs/46253429718/job/141316613159)。
 
-## 当前焦点
+## 当前验证：2026-11-29（跳转与输出刷新）
 
-- 在 Ubuntu 上编译验证
-- 测试基本播放功能
-- 验证独占模式格式协商
+- ALSA 进度使用源文件时间轴。跳转和重建之后保留起点，并从已写入帧中扣除 ALSA 报告的排队延迟。
+  暂停时跳转会停留在暂停状态，恢复时才打开输出。过期输出事件和延迟恢复任务按缓冲代次过滤。
+- PASS：自编译 FFmpeg 9.1 的 Debug 构建与 `AudioPlayerTests`。
+  PASS（虚拟 PCM）：播放中两次刷新从 29866、55479 ms 恢复，报告记录两次输出完成。
+  播放中和暂停后跳转均从 120000 ms 开始，暂停用例在收到恢复命令前保持暂停。
+  日志与报告位于 `/workspace/scratch/audio-linux-alsa/timeline-{refresh,paused,playing}.*`。
+  端点输出和实际声卡切换仍为 INCONCLUSIVE。
 
-## 当前优先级顺序
+## 当前验证：2026-11-29（短文件与自然结束）
 
-1. 在 Ubuntu 上搭建开发环境
-2. 编译验证代码正确性
-3. 测试基本播放功能
-4. 验证独占模式精确格式输出
-5. 测试设备切换和错误恢复
+- 修复 ALSA 将启动缓冲门槛持续用于播放尾部的问题。输出按完整帧读取，处理短写，并在解码 EOF 后排空 PCM；
+  标记自然结束的信号绑定播放会话和缓冲代次。停止、换源和重建先释放输出，再停止解码并关闭 PCM。
+- PASS：`cmake --build /workspace/scratch/audio-strict-build --parallel 3 --target AudioPlayer AudioPlayerTests`
+  与同构建目录的 `QT_QPA_PLATFORM=offscreen ctest --output-on-failure --no-tests=error -R '^AudioPlayerTests$'`。
+- PASS（虚拟 PCM）：50 ms WAV 在修复前写出 0 字节，修复后写出完整 9600 字节。
+  24 位 WAV 的完整 288000 字节也与源 PCM 一致。两个用例都记录一次自然结束。
+  证据位于 `/workspace/scratch/audio-linux-alsa/{short-before,short-after,packed-after}.json` 及同目录 RAW 文件。
+- PASS（应用操作）：`control-after.json` 记录暂停、恢复、跳转和停止；`invalid-after.json` 对损坏 WAV
+  显示文件无法解码并停止。虚拟输出端点判定仍为 INCONCLUSIVE。
+- 输出刷新能够重建管线，但 `refresh-after.json` 仍判为 FAIL。刷新返回 0 ms，且 ALSA 的日志未满足报告中的切换完成判据。
+
+## 当前验证：2026-11-29（原生 ALSA 输出）
+
+- Linux 直接使用选中的 ALSA PCM（默认 `default`，独占默认 `hw:0`）协商输出。Qt Multimedia 未枚举设备时，仍能尝试原生 PCM。
+- 设备打开失败时显示设备名、ALSA 错误和排查方向。协商使用同一组格式、采样率和声道约束，应用参数失败时停止启动。
+- PASS：自编译 FFmpeg 9.1 / libav 的 Debug 构建和 `AudioPlayerTests`。
+  命令：`cmake --build /workspace/scratch/audio-strict-build --parallel 3 --target AudioPlayer AudioPlayerTests`，
+  `QT_QPA_PLATFORM=offscreen ctest --test-dir /workspace/scratch/audio-strict-build --output-on-failure --no-tests=error -R '^AudioPlayerTests$'`。
+- PASS（虚拟 PCM）：用 `ALSA_CONFIG_PATH=/workspace/scratch/audio-linux-alsa/virtual.conf` 和离屏播放器，
+  打开带空格文件名的 WAV，完成暂停、恢复、跳转至 12000 ms 和停止。输出了 16 位 PCM。
+  报告：`/workspace/scratch/audio-linux-alsa/control.json`。
+  同目录的 `short24.json` 对应 24 位打包输出，开头 1200 字节与源 PCM 一致。
+- PASS（预期失败检查）：`unavailable.conf` 模拟设备不可用，应用记录 `DeviceNotFound` 和 `default`
+  设备错误，未开始播放。报告：`/workspace/scratch/audio-linux-alsa/unavailable.json`。
+- INCONCLUSIVE：真实声卡、独占模式、设备切换和扬声器输出。云端无物理声卡，虚拟 PCM
+  只验证应用到 ALSA 插件的数据路径。原应用报告的端点判定保持 INCONCLUSIVE。
 
 ## 当前验证基线
 
-- 命令：`cmake --build . && ./AudioPlayer`
-- 验证：播放音频文件，检查输出格式
-- 已知限制：独占模式需要真实 Linux 环境
+- Linux Debug 使用自编译 FFmpeg 9.1 和内置 libav。构建、CTest、虚拟 PCM
+  烟测和桌面文件启动已在云端通过。
+- 虚拟 PCM 烟测命令见 [Linux 开发指南](../dev/linux-dev-setup.md#无声卡播放烟测)。
+  它验证软件输出和错误报告。声卡端的采样率、位深和连续性仍待实测。
+
+## 当前焦点
+
+1. 在带音频设备的 Linux 上确认系统默认输出和常用格式。
+2. 实测 `hw:` 独占采样率、位深与不兼容格式的降级。
+3. 实测设备切换、热插拔和错误恢复，保留设备日志及播放位置证据。
 
 ## 当前验收标准
 

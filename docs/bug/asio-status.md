@@ -212,7 +212,7 @@ regressions. Keep durable workflow rules in `AGENTS.md` and `docs/dev/*.md`.
   - `src/backends/asio/windowsasioaudioplayer_utils.h` (added `AsioSampleType` enum + `sampleTypeBytes`)
   - `src/backends/asio/windowsasioaudioplayer_utils.cpp` (added `sampleTypeBytes` impl)
   - `src/backends/asio/windowsasioaudioplayer.cpp` (removed enum + method, updated call sites)
-  - `docs/dev/asio-code-map.md` (AsioOutputWorker mapping section)
+  - [archived AsioOutputWorker mapping](archive/asio-code-map-history.md#asiooutputworker-read-only-mapping)
 - **Build**: `scripts\build-app-msvc.cmd -BuildDir build-opencode-asio-utils
   -Configuration Debug -FfmpegAudioCoreRoot
   E:\AI\OpenCode\AudioPlayer\build-mm\ffmpeg-audio-core\runtime-with-ffprobe-msvc`.

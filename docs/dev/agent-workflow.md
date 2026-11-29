@@ -38,47 +38,17 @@ source files.
   scope, and the scripts that should validate it.
 - See `docs/dev/chatgpt-github-workflow.md` for the detailed handoff pattern.
 
-## Codex Sol/Luna mode
+## Codex cloud and local execution
 
-- When the primary Codex model is GPT-5.6 Sol, use Sol as the supervisor and
-  delegate bounded local execution to a GPT-5.6 Luna subagent by default.
-- Luna should perform repository searches, file edits, command execution,
-  builds, tests, and log/report inspection inside the scope assigned by Sol.
-- For ordinary Sol-led work, target Luna for about 80% of practical local
-  operations (normally 75%-85%), measured by searches, reads, edits, commands,
-  validation, and report inspection rather than any quota accounting. Keep one
-  continuous primary Luna on the task when possible; use a second Luna only as
-  an independent read-only review for high-risk work.
-- Set Luna's `reasoning_effort` explicitly in each handoff. Use `medium` by
-  default; `low` is suitable for simple searches, read-only checks, and
-  mechanical documentation work, while `high` is reserved for high-risk
-  implementation, complex diagnosis, or independent review when deeper
-  reasoning is expected to provide practical value. Do not use `xhigh` or
-  `max` by default.
-- Sol remains responsible for understanding the request, defining scope,
-  resolving ambiguity, reviewing the final diff and evidence, deciding whether
-  validation is sufficient, landing status, and writing the final response.
-- Sol may execute directly when Luna is unavailable, the user forbids
-  delegation, the operation cannot be safely isolated, or a trivial action
-  would cost more to hand off than to complete. State the exception briefly.
-- Do not let Sol and Luna edit the same files concurrently. Luna must return the
-  files changed, exact commands and results, evidence paths, and unresolved
-  risks before Sol accepts the work.
-- See `docs/dev/codex-workflow.md` for the detailed task and evidence contract.
-
-## DeepSeek MCP sidecar mode
-
-- Use DeepSeek MCP for quota-saving sidecar summaries, planning drafts, diff
-  review, log triage, and prompt compression when the output can be treated as
-  advisory.
-- Prefer the v4-pro thinking path for higher-strength sidecar review, planning,
-  and triage work; keep lightweight summaries on the cheaper default path.
-- Do not use DeepSeek MCP output to claim local build, smoke-test, log, report,
-  commit, push, release, or manual listening results.
-- Codex/local remains responsible for file edits, repository state, validation,
-  and final judgment.
-- See `docs/dev/deepseek-mcp-workflow.md` for the detailed tool-selection and
-  evidence rules.
+- Complete routine work in the active workspace. Use the
+  [Codex workflow](codex-workflow.md) for targeted validation, evidence reuse,
+  and session resumption.
+- When delegation is available and fits the task, assign one bounded outcome
+  with clear file ownership. The primary session verifies the diff and
+  relevant output before accepting the result.
+- DeepSeek MCP is optional advisory support for focused review and triage.
+  Check its findings against actual workspace evidence. See the
+  [DeepSeek workflow](deepseek-mcp-workflow.md).
 
 ## Claude Code co-primary mode
 

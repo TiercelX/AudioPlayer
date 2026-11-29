@@ -144,8 +144,8 @@ try {
             "-B", $resolvedBuildDir,
             "-DCMAKE_PREFIX_PATH=$resolvedQtPrefix",
             "-DCMAKE_BUILD_TYPE=$Configuration",
-            "-DAUDIOPLAYER_REQUIRE_FFMPEG_AUDIO_CORE=OFF",
-            "-DAUDIOPLAYER_REQUIRE_LIBAV_DECODER=OFF"
+            "-DAUDIOPLAYER_REQUIRE_FFMPEG_AUDIO_CORE=ON",
+            "-DAUDIOPLAYER_REQUIRE_LIBAV_DECODER=ON"
         )
 
         Write-Host "Configuring..." -ForegroundColor Cyan

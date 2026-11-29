@@ -138,17 +138,17 @@ bool AlsaFormatNegotiator::testFormat(snd_pcm_t *handle, snd_pcm_format_t format
         return false;
     }
 
-    err = snd_pcm_hw_params_test_format(handle, params, format);
+    err = snd_pcm_hw_params_set_format(handle, params, format);
     if (err < 0) {
         return false;
     }
 
-    err = snd_pcm_hw_params_test_rate(handle, params, rate, 0);
+    err = snd_pcm_hw_params_set_rate(handle, params, rate, 0);
     if (err < 0) {
         return false;
     }
 
-    err = snd_pcm_hw_params_test_channels(handle, params, channels);
+    err = snd_pcm_hw_params_set_channels(handle, params, channels);
     if (err < 0) {
         return false;
     }

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=AudioPlayer
+Comment=Play local audio files
+Exec=AudioPlayer %f
+Icon=multimedia-player
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+MimeType=audio/mpeg;audio/flac;audio/x-wav;audio/mp4;audio/aac;

@@ -95,14 +95,12 @@ private:
         }
     };
 
-    snd_pcm_t *openAlsaDevice(const QString &deviceId, bool exclusive);
+    snd_pcm_t *openAlsaDevice(const QString &deviceId, bool exclusive, QString &errorMessage);
     void closeAlsaDevice();
-    QAudioFormat selectOutputFormat(PcmStreamFormat *pcmFormat = nullptr) const;
     QAudioDevice resolveOutputDevice(bool *usesDefault = nullptr) const;
     AudioOutputDeviceInfo resolveOutputDeviceInfo(bool *usesDefault = nullptr) const;
     QList<AudioOutputDeviceInfo> enumerateAlsaOutputDevices() const;
     QAudioFormat probeAlsaDevicePreferredFormat(const QString &deviceName) const;
-    QString locateFfmpegExecutable() const;
     QString channelLayoutForCount(int channelCount) const;
     QString rawInputFormatForSource() const;
     PcmStreamFormat decoderFormatForOutput(const PcmStreamFormat &outputFormat) const;
@@ -128,8 +126,8 @@ private:
                                  const QString &reason);
     void applyActiveOutputSwitch();
     void resetActiveOutputSwitch(const QString &reason);
-    bool isActiveOutputSwitchInProgress() const;
 
+    void handleOutputPosition(int sessionId, quint64 generation, qint64 offsetMs, qint64 elapsedMs);
     void handleDecoderDataAvailable(int sessionId);
     void handleDecoderError(int sessionId, const QString &message);
     void handleDecoderFinished(int sessionId, int exitCode, int exitStatus, const QString &stderrText);
@@ -165,14 +163,11 @@ private:
     int m_decoderSessionId = 0;
     quint64 m_bufferGeneration = 0;
     bool m_audioStarted = false;
-    bool m_decoderFinished = false;
     bool m_tearingDown = false;
 
     bool m_outputRecoveryPending = false;
     int m_outputRecoveryAttempt = 0;
-    int m_outputRecoveryExpectedSessionId = 0;
-    qint64 m_outputRecoveryPositionMs = 0;
-    quint64 m_outputRecoveryGeneration = 0;
+    qint64 m_playbackPositionMs = 0;
 
     ActiveOutputSwitchTransaction m_activeOutputSwitch;
 

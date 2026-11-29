@@ -82,7 +82,8 @@ smoke-test, log inspection, or playback automation commands.
 - `scripts/test-harness-reports.ps1`: validate smoke harness and regression
   aggregate JSON reports against the script-owned report contract.
 - `scripts/run-tests.ps1`: build and run unit tests via ctest. Handles MSVC
-  environment, Qt prefix resolution, and Qt DLL PATH setup. Supports
+  environment, Qt prefix resolution, and Qt DLL PATH setup. Configure requires
+  the pinned self-built audio core and in-process libav. Supports
   `-NoBuild` to skip building, `-Verbose` for detailed output,
   `-Configuration` for build type selection, and `-ReportFile` for custom JSON
   report output path. Default report: `build-mm/test-report.json`.
@@ -99,10 +100,13 @@ smoke-test, log inspection, or playback automation commands.
 
 ## FFmpeg audio-core source management
 
-- The self-built FFmpeg audio-core source lives in `build-mm/ffmpeg-src`.
-- Before building, always check https://ffmpeg.org/releases/ for a newer
-  version. Do NOT assume the existing source is up-to-date.
-- Current source version: **8.1.1** (updated 2026-05-29).
+- Use [the pinned FFmpeg version](../../versions/ffmpeg.txt) for development
+  and release builds. Windows checks out source under `build-mm/` by default.
+  Linux uses `build-linux/ffmpeg-src-<version>`. Both default source directories
+  include the version.
+- [The dependency workflow](../../.github/workflows/dependency-updates.yml)
+  checks stable upstream tags and runs the Release packaging checks on any
+  proposed update. Local builds follow the version files in the checkout.
 - For tool calls requiring full FFmpeg features (e.g. `ffmpeg -f lavfi` for
   test fixture generation), use the winget-installed `Gyan.FFmpeg` or another
   full build. The self-built slim runtime does not include lavfi and other

@@ -43,7 +43,7 @@ signals:
     void audioLevelsChanged(int sessionId, qreal leftLevel, qreal rightLevel);
     void positionUpdated(int sessionId, qint64 positionMs);
     void errorOccurred(int sessionId, const QString &message);
-    void finished();
+    void drained(int sessionId, quint64 bufferGeneration);
 
 private:
     void run();
@@ -63,7 +63,7 @@ private:
     int m_sessionId = 0;
     quint64 m_bufferGeneration = 0;
 
-    bool m_running = false;
+    std::atomic<bool> m_running{false};
     std::atomic<bool> m_paused{false};
     std::atomic<float> m_targetVolume{1.0f};
     qreal m_currentVolume = 1.0;

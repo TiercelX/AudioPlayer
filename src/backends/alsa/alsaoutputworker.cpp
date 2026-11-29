@@ -4,6 +4,7 @@
 
 #include <QThread>
 #include <QDebug>
+#include <QtEndian>
 
 #include <cstring>
 
@@ -60,6 +61,8 @@ void AlsaOutputWorker::configure(snd_pcm_t *handle,
     m_alsaFormat = alsaFormat;
     m_sessionId = sessionId;
     m_bufferGeneration = bufferGeneration;
+    m_running = true;
+    m_paused = false;
     m_processedFrames = 0;
     m_xrunCount = 0;
     m_startupThresholdBytes = startupThresholdBytes;
@@ -87,8 +90,6 @@ void AlsaOutputWorker::configure(snd_pcm_t *handle,
 
 void AlsaOutputWorker::start()
 {
-    m_running = true;
-    m_paused = false;
     m_lastLevelEmit.start();
     run();
 }
@@ -126,25 +127,41 @@ void AlsaOutputWorker::setVolume(qreal volume)
 
 void AlsaOutputWorker::run()
 {
+    const int bufferFrameSize = m_bufferFormat.bytesPerFrame();
+    bool primed = false;
+    qint64 previousPositionMs = 0;
     while (m_running) {
         if (m_paused) {
             QThread::msleep(10);
             continue;
         }
 
-        if (!m_buffer || m_frameSize <= 0) {
+        if (!m_buffer || m_frameSize <= 0 || bufferFrameSize <= 0) {
             QThread::msleep(10);
             continue;
         }
 
-        qint64 available = m_buffer->bytesAvailable();
+        const bool eof = m_buffer->endOfStream();
+        const qint64 available = m_buffer->bytesAvailable();
+        if (eof && available < bufferFrameSize) {
+            const int result = snd_pcm_drain(m_handle);
+            if (m_running && result >= 0) {
+                emit drained(m_sessionId, m_bufferGeneration);
+            } else if (m_running) {
+                emit errorOccurred(m_sessionId,
+                                   QStringLiteral("ALSA drain failed: %1").arg(snd_strerror(result)));
+            }
+            return;
+        }
+
         const qsizetype minBytes = m_startupThresholdBytes > 0
             ? m_startupThresholdBytes
-            : static_cast<qsizetype>(m_frameSize * kMinFrames);
-        if (available < minBytes) {
+            : static_cast<qsizetype>(bufferFrameSize) * kMinFrames;
+        if (available < bufferFrameSize || (!primed && !eof && available < minBytes)) {
             QThread::msleep(10);
             continue;
         }
+        primed = true;
 
         if (m_startupSilenceFrames > 0) {
             const int silenceBytes = static_cast<int>(m_startupSilenceFrames * m_frameSize);
@@ -194,13 +211,8 @@ void AlsaOutputWorker::run()
             continue;
         }
 
-        qint64 deviceBytesToRead = qMin(static_cast<qint64>(avail * m_frameSize), available);
-        deviceBytesToRead = (deviceBytesToRead / m_frameSize) * m_frameSize;
-
-        const int bufferFrameSize = m_bufferFormat.bytesPerFrame();
-        qint64 bufferBytesToRead = bufferFrameSize > 0
-            ? (deviceBytesToRead / m_frameSize) * bufferFrameSize
-            : deviceBytesToRead;
+        const qint64 bufferBytesToRead = qMin<qint64>(avail, available / bufferFrameSize)
+            * bufferFrameSize;
 
         bool staleRead = false;
         QByteArray data = m_buffer->readForOwner(bufferBytesToRead, m_sessionId, m_bufferGeneration, &staleRead);
@@ -221,25 +233,46 @@ void AlsaOutputWorker::run()
         int effectiveFrameSize = m_deviceFormat.channelCount
             * AlsaFormatNegotiator::bytesPerSampleForFormat(m_alsaFormat);
         snd_pcm_sframes_t frames = data.size() / effectiveFrameSize;
-        snd_pcm_sframes_t written = snd_pcm_writei(m_handle, data.constData(), frames);
-
-        if (written < 0) {
-            if (handleXrun(written) < 0) {
-                emit errorOccurred(m_sessionId, QStringLiteral("ALSA write failed: %1").arg(snd_strerror(written)));
-                break;
+        const char *output = data.constData();
+        QByteArray packed;
+        if (m_alsaFormat == SND_PCM_FORMAT_S24_LE) {
+            // ALSA's 24-in-32 format expects the sample in the low 24 bits.
+            packed.resize(data.size());
+            for (qsizetype offset = 0; offset + sizeof(qint32) <= data.size(); offset += sizeof(qint32)) {
+                const auto sample = qFromLittleEndian<qint32>(data.constData() + offset);
+                qToLittleEndian<qint32>(sample >> 8, packed.data() + offset);
             }
-            continue;
+            output = packed.constData();
         }
-
-        m_processedFrames += written;
+        snd_pcm_sframes_t writtenFrames = 0;
+        while (m_running && writtenFrames < frames) {
+            const snd_pcm_sframes_t written = snd_pcm_writei(
+                m_handle, output + writtenFrames * effectiveFrameSize, frames - writtenFrames);
+            if (written < 0) {
+                if (m_running && handleXrun(written) < 0) {
+                    emit errorOccurred(m_sessionId,
+                                       QStringLiteral("ALSA write failed: %1").arg(snd_strerror(written)));
+                    return;
+                }
+            } else if (written == 0) {
+                snd_pcm_wait(m_handle, 100);
+            } else {
+                writtenFrames += written;
+            }
+        }
+        m_processedFrames += writtenFrames;
 
         emitAudioLevels(data);
 
-        qint64 positionMs = m_processedFrames * 1000 / m_deviceFormat.sampleRate;
+        snd_pcm_sframes_t delay = 0;
+        if (snd_pcm_delay(m_handle, &delay) < 0) {
+            delay = 0;
+        }
+        const qint64 playedFrames = qMax<qint64>(0, m_processedFrames - qMax<snd_pcm_sframes_t>(0, delay));
+        const qint64 positionMs = qMax(previousPositionMs, playedFrames * 1000 / m_deviceFormat.sampleRate);
+        previousPositionMs = positionMs;
         emit positionUpdated(m_sessionId, positionMs);
     }
-
-    emit finished();
 }
 
 int AlsaOutputWorker::handleXrun(int error)

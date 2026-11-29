@@ -49,6 +49,12 @@ QString resolveToolExecutable(const QString &environmentVariable,
         baseName,
     };
     const QDir applicationDir(QCoreApplication::applicationDirPath());
+#if defined(Q_OS_LINUX)
+    const QFileInfo packagedTool(applicationDir.filePath(QStringLiteral("audioplayer-tools/") + baseName));
+    if (packagedTool.isFile() && packagedTool.isExecutable()) {
+        return packagedTool.absoluteFilePath();
+    }
+#endif
     for (const QString &name : bundledNames) {
         const QString candidate = applicationDir.filePath(name);
         if (QFileInfo(candidate).isFile()) {

@@ -1,8 +1,8 @@
 # DeepSeek MCP workflow
 
-Use this page to save Codex quota by delegating advisory sidecar work to the
-local DeepSeek MCP server, while keeping repository edits and validation claims
-honest.
+Use this optional workflow when a configured DeepSeek MCP server is available
+and a focused second opinion would help. Continue in the active workspace for
+routine tasks and when the server is unavailable.
 
 ## Purpose
 
@@ -18,7 +18,7 @@ be checked by Codex/local afterward:
 It is not a replacement for Codex/local execution, project-specific judgment, or
 manual audio evidence.
 
-## Available tools
+## Local tool configuration
 
 - `deepseek_chat`: general sidecar prompt. Default model is the lightweight
   `deepseek-v4-flash` path unless a model is specified.
@@ -31,9 +31,9 @@ manual audio evidence.
   output.
 - `deepseek_prompt_compress`: v4-pro continuation brief for long-running tasks.
 
-For higher-strength advisory work, prefer `deepseek-v4-pro` with thinking
-enabled and `reasoning_effort=high`. Use `reasoning_effort=max` only when the
-extra cost is justified by ambiguity or risk.
+The tool names and model defaults above describe the local setup. Confirm
+what the current session exposes. Match the analysis depth to the review
+question and use one focused pass before requesting more work.
 
 ## Use DeepSeek MCP for
 
@@ -72,7 +72,6 @@ Those claims require Codex/local workspace evidence or user-provided artifacts.
 When using a DeepSeek result to guide local work, carry forward:
 
 - which DeepSeek tool and model path was used;
-- whether `reasoning_effort` was `high` or `max`;
 - the hypothesis or recommendation;
 - exact files/functions to inspect;
 - validation scripts or manual checks needed;

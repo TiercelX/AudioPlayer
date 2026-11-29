@@ -10,6 +10,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QProcessEnvironment>
+#include <QStandardPaths>
 #include <QSettings>
 #include <QTemporaryFile>
 
@@ -350,7 +351,11 @@ QString PlaybackSourceService::playbackCacheRoot() const
         return QDir(QStringLiteral(AUDIOPLAYER_BUILD_DIR)).filePath(QStringLiteral("cache"));
     }
 
+#if defined(Q_OS_LINUX)
+    return QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+#else
     return QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("cache"));
+#endif
 }
 
 PlaybackCacheSettings PlaybackSourceService::cacheSettings() const

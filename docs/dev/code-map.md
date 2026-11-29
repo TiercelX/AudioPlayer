@@ -16,8 +16,7 @@ a replacement for the current status trackers in `docs/bug/`.
   `src/backends/wasapi/windowswasapiaudioplayer_state.cpp`
 - WASAPI shared declarations:
   `src/backends/wasapi/windowswasapiaudioplayer.h`
-- ASIO backend:
-  `src/backends/asio/windowsasioaudioplayer.cpp`
+- ASIO backend and split source files: [ASIO code map](asio-code-map.md)
 - FFmpeg CLI backend:
   `src/backends/ffmpeg/ffmpegaudioplayer.cpp`
 - In-process libav seek decoder:

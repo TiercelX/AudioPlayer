@@ -16,18 +16,18 @@ option(AUDIOPLAYER_ENABLE_MSVC_RELEASE_LTCG
 option(AUDIOPLAYER_ENABLE_AVX2
     "Build app sources with /arch:AVX2. Off by default to keep x64 bundles portable."
     OFF)
-if(WIN32)
-    option(AUDIOPLAYER_REQUIRE_FFMPEG_AUDIO_CORE
-        "Fail configure unless the self-built FFmpeg audio-core runtime tools are available."
-        ON)
-else()
-    option(AUDIOPLAYER_REQUIRE_FFMPEG_AUDIO_CORE
-        "Fail configure unless the self-built FFmpeg audio-core runtime tools are available."
-        OFF)
-endif()
+option(AUDIOPLAYER_REQUIRE_FFMPEG_AUDIO_CORE
+    "Fail configure unless the self-built FFmpeg audio-core runtime tools are available."
+    ON)
 option(AUDIOPLAYER_REQUIRE_LIBAV_DECODER
     "Fail configure when the in-process libav decoder cannot be enabled."
-    ${AUDIOPLAYER_REQUIRE_FFMPEG_AUDIO_CORE})
+    ON)
+if(NOT AUDIOPLAYER_REQUIRE_FFMPEG_AUDIO_CORE OR NOT AUDIOPLAYER_REQUIRE_LIBAV_DECODER)
+    message(FATAL_ERROR
+        "AudioPlayer requires the self-built FFmpeg audio core and in-process libav decoder. "
+        "Set AUDIOPLAYER_REQUIRE_FFMPEG_AUDIO_CORE and AUDIOPLAYER_REQUIRE_LIBAV_DECODER to ON "
+        "or use a fresh build directory. See FFMPEG_AUDIO_CORE.md.")
+endif()
 
 if(WIN32 AND NOT Qt6_DIR AND NOT CMAKE_PREFIX_PATH)
     foreach(qt_root "D:/Qt" "C:/Qt")
@@ -150,6 +150,11 @@ if(UNIX AND NOT APPLE)
     )
 endif()
 
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_sources(AudioPlayer PRIVATE src/ui/terminalplayer.cpp)
+    target_compile_definitions(AudioPlayer PRIVATE AUDIOPLAYER_TERMINAL_UI)
+endif()
+
 target_link_libraries(AudioPlayer
     PRIVATE
         Qt::Core
@@ -164,8 +169,13 @@ if(UNIX AND NOT APPLE)
     target_include_directories(AudioPlayer PRIVATE ${ALSA_INCLUDE_DIRS})
 endif()
 
+if(WIN32)
+    set(audio_core_default_root "${CMAKE_CURRENT_BINARY_DIR}/ffmpeg-audio-core/runtime-with-ffprobe-msvc")
+else()
+    set(audio_core_default_root "${CMAKE_CURRENT_SOURCE_DIR}/build-linux/ffmpeg-audio-core")
+endif()
 set(AUDIOPLAYER_FFMPEG_AUDIO_CORE_ROOT
-    "${CMAKE_CURRENT_BINARY_DIR}/ffmpeg-audio-core/runtime-with-ffprobe-msvc"
+    "${audio_core_default_root}"
     CACHE PATH
     "Self-built FFmpeg audio-core runtime used for bundled tools and in-process decoding.")
 set(AUDIOPLAYER_LIBAV_DECODER_AVAILABLE OFF)
@@ -229,16 +239,12 @@ foreach(required_library IN ITEMS avformat avcodec swresample avutil)
 endforeach()
 
 if(AUDIOPLAYER_LIBAV_DECODER_MISSING)
-    if(AUDIOPLAYER_REQUIRE_LIBAV_DECODER)
-        string(REPLACE ";" "\n  " AUDIOPLAYER_LIBAV_DECODER_MISSING_TEXT "${AUDIOPLAYER_LIBAV_DECODER_MISSING}")
-        message(FATAL_ERROR
-            "AUDIOPLAYER_REQUIRE_LIBAV_DECODER is ON, but the self-built FFmpeg audio-core libav decoder is incomplete under "
-            "${AUDIOPLAYER_FFMPEG_AUDIO_CORE_ROOT}:\n  ${AUDIOPLAYER_LIBAV_DECODER_MISSING_TEXT}\n"
-            "Build the audio core for this platform (see FFMPEG_AUDIO_CORE.md), "
-            "or configure with -DAUDIOPLAYER_REQUIRE_LIBAV_DECODER=OFF to allow the ffmpeg CLI fallback.")
-    else()
-        message(WARNING "In-process libav decoder disabled because the self-built FFmpeg audio-core libav files are incomplete.")
-    endif()
+    string(REPLACE ";" "\n  " AUDIOPLAYER_LIBAV_DECODER_MISSING_TEXT "${AUDIOPLAYER_LIBAV_DECODER_MISSING}")
+    message(FATAL_ERROR
+        "AUDIOPLAYER_REQUIRE_LIBAV_DECODER is ON, but the self-built FFmpeg audio-core libav decoder is incomplete under "
+        "${AUDIOPLAYER_FFMPEG_AUDIO_CORE_ROOT}:\n  ${AUDIOPLAYER_LIBAV_DECODER_MISSING_TEXT}\n"
+        "Build the audio core for this platform and set AUDIOPLAYER_FFMPEG_AUDIO_CORE_ROOT "
+        "to the complete runtime root. See FFMPEG_AUDIO_CORE.md.")
 else()
     set(AUDIOPLAYER_LIBAV_DECODER_AVAILABLE ON)
     target_compile_definitions(AudioPlayer PRIVATE AUDIOPLAYER_LIBAV_DECODER=1)
@@ -1729,6 +1735,13 @@ qt_generate_deploy_app_script(
     OUTPUT_SCRIPT deploy_script
     NO_UNSUPPORTED_PLATFORM_ERROR
 )
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    install(PROGRAMS ${AUDIOPLAYER_AUDIO_CORE_REQUIRED_TOOLS}
+        DESTINATION "${CMAKE_INSTALL_BINDIR}/audioplayer-tools")
+    install(FILES packaging/linux/io.github.TiercelX.AudioPlayer.desktop
+        DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/applications")
+endif()
+
 install(SCRIPT ${deploy_script})
 
 # 单元测试
