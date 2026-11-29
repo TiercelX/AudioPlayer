@@ -6,6 +6,16 @@ workflow rules in `AGENTS.md` and `docs/dev/*.md`. See the
 [validation history](archive/harness-report-history.md) for earlier CI runs, package baselines,
 and dated diagnostic records.
 
+## Windows output inventory
+
+- `--output-devices-json <file>` exports WASAPI endpoints and registered ASIO
+  drivers as JSON and returns before the player window is created. The report
+  exposes the same zero-based indices as the existing output selection options.
+- Windows Debug CI checks the schema, default index bounds, available device
+  entries, a destination with spaces, and a write failure. Empty inventories
+  are valid. ASIO format values are estimates. Physical device playback
+  requires separate validation.
+
 ## Status refresh: 2026-11-29 (Linux playback smoke)
 
 - Linux Debug CI runs
