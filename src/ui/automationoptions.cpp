@@ -5,13 +5,17 @@
 #include "playerlogger.h"
 #if defined(Q_OS_WINDOWS)
 #include "windowsasioaudioplayer.h"
-
 #include <QAudioDevice>
+#include <QMediaDevices>
+#elif defined(Q_OS_LINUX)
+#include "linuxalsaaudioplayer.h"
+#endif
+
+#if defined(Q_OS_WINDOWS) || defined(Q_OS_LINUX)
 #include <QDebug>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QMediaDevices>
 #include <QSaveFile>
 #endif
 
@@ -24,7 +28,7 @@
 
 #include <memory>
 
-#if defined(Q_OS_WINDOWS)
+#if defined(Q_OS_WINDOWS) || defined(Q_OS_LINUX)
 namespace {
 
 QJsonObject outputDeviceJson(qsizetype index, const AudioOutputDeviceInfo &device)
@@ -48,13 +52,14 @@ QJsonObject outputDeviceJson(qsizetype index, const AudioOutputDeviceInfo &devic
 
 } // namespace
 
-std::optional<int> exportWindowsOutputDevicesIfRequested(const QCommandLineParser &parser)
+std::optional<int> exportOutputDevicesIfRequested(const QCommandLineParser &parser)
 {
     const auto option = QStringLiteral("output-devices-json");
     if (!parser.isSet(option)) {
         return std::nullopt;
     }
 
+#if defined(Q_OS_WINDOWS)
     QJsonArray wasapi;
     const auto devices = QMediaDevices::audioOutputs();
     QJsonValue defaultWasapiIndex(QJsonValue::Null);
@@ -75,12 +80,26 @@ std::optional<int> exportWindowsOutputDevicesIfRequested(const QCommandLineParse
         asio.append(driver);
     }
 
-    const QJsonDocument report(QJsonObject{
+    const QJsonObject inventory{
         {QStringLiteral("schemaVersion"), 1},
         {QStringLiteral("defaultWasapiIndex"), defaultWasapiIndex},
         {QStringLiteral("wasapi"), wasapi},
         {QStringLiteral("asio"), asio},
-    });
+    };
+#else
+    QJsonArray alsa;
+    const auto devices = LinuxAlsaAudioPlayer::enumerateAlsaOutputDevices();
+    for (qsizetype index = 0; index < devices.size(); ++index) {
+        alsa.append(outputDeviceJson(index, devices.at(index)));
+    }
+
+    const QJsonObject inventory{
+        {QStringLiteral("schemaVersion"), 1},
+        {QStringLiteral("defaultAlsaIndex"), -1},
+        {QStringLiteral("alsa"), alsa},
+    };
+#endif
+    const QJsonDocument report(inventory);
     const QByteArray json = report.toJson();
     QSaveFile output(parser.value(option));
     if (!output.open(QIODevice::WriteOnly) || output.write(json) != json.size() || !output.commit()) {
@@ -131,14 +150,21 @@ void registerAutomationOptions(QCommandLineParser &parser)
     parser.addOption(QCommandLineOption(QStringLiteral("asio-output-index"),
                                        QStringLiteral("Select an ASIO output driver by zero-based ASIO index before playback."),
                                        QStringLiteral("index")));
+#if defined(Q_OS_LINUX)
+    parser.addOption(QCommandLineOption(QStringLiteral("exclusive-mode"),
+                                       QStringLiteral("Enable ALSA exclusive mode before playback.")));
+#else
     parser.addOption(QCommandLineOption(QStringLiteral("exclusive-mode"),
                                        QStringLiteral("Enable WASAPI exclusive mode before playback.")));
     parser.addOption(QCommandLineOption(QStringLiteral("stability-mode"),
                                        QStringLiteral("Enable WASAPI stability mode before playback.")));
-#if defined(Q_OS_WINDOWS)
+#endif
+#if defined(Q_OS_WINDOWS) || defined(Q_OS_LINUX)
     parser.addOption(QCommandLineOption(QStringLiteral("output-devices-json"),
-                                       QStringLiteral("Write the WASAPI and ASIO inventory to JSON and exit."),
+                                       QStringLiteral("Write the output device inventory to JSON and exit."),
                                        QStringLiteral("file")));
+#endif
+#if defined(Q_OS_WINDOWS)
     parser.addOption(QCommandLineOption(QStringLiteral("asio-probe-driver"),
                                        QStringLiteral("Probe an ASIO driver init and exit."),
                                        QStringLiteral("clsid")));
@@ -234,6 +260,13 @@ void setupAutomationFromCli(const QCommandLineParser &parser, MainWindow &w)
         });
     }
 
+#if defined(Q_OS_LINUX)
+    if (parser.isSet(QStringLiteral("exclusive-mode"))) {
+        QTimer::singleShot(0, &w, [&w] {
+            w.setAlsaExclusiveMode(true);
+        });
+    }
+#else
     if (parser.isSet(QStringLiteral("exclusive-mode")) || parser.isSet(QStringLiteral("stability-mode"))) {
         const bool exclusive = parser.isSet(QStringLiteral("exclusive-mode"));
         const bool stability = parser.isSet(QStringLiteral("stability-mode"));
@@ -241,6 +274,7 @@ void setupAutomationFromCli(const QCommandLineParser &parser, MainWindow &w)
             w.switchToWasapiMode(exclusive, stability);
         });
     }
+#endif
 
     QString startupSource = parser.value(QStringLiteral("source"));
     if (startupSource.isEmpty()) {

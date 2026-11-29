@@ -37,14 +37,14 @@ pcm.!default {{
 '''
 
 
-def run_player(app, source, case_dir, alsa_config, environment):
+def run_player(app, source, case_dir, alsa_config, environment, *options):
     config = case_dir / "alsa.conf"
     config.write_text(alsa_config, encoding="utf-8")
     report_file = case_dir / "report.json"
 
     with (case_dir / "stderr.log").open("w", encoding="utf-8") as stderr:
         subprocess.run(
-            [app, "--quit-after-ms", "1500", "--report-file", report_file, source],
+            [app, "--quit-after-ms", "1500", "--report-file", report_file, *options, source],
             env={**environment, "ALSA_CONFIG_PATH": str(config),
                  "AUDIOPLAYER_LOG_DIR": str(case_dir / "logs")},
             stdout=subprocess.DEVNULL, stderr=stderr, timeout=15, check=True,
@@ -135,6 +135,38 @@ def main():
     if raw_file.read_bytes() != gui_pcm.read_bytes():
         raise RuntimeError("headless-cli: submitted PCM differs from the fixture")
     print("headless-cli: PASS")
+
+    case_dir = output / "native-output-selection"
+    case_dir.mkdir()
+    config = '''pcm.hw {
+    @args [ CARD ]
+    @args.CARD { type string }
+    type null
+}
+namehint.pcm {
+    virtual "hw:Virtual|AudioPlayer virtual exclusive output"
+}
+'''
+    config_file = case_dir / "alsa.conf"
+    config_file.write_text(config, encoding="utf-8")
+    inventory_file = case_dir / "output devices.json"
+    inventory_env = {**environment, "ALSA_CONFIG_PATH": str(config_file),
+                     "AUDIOPLAYER_LOG_DIR": str(case_dir / "inventory-logs")}
+    subprocess.run([app, "--output-devices-json", inventory_file],
+                   env=inventory_env, timeout=15, check=True)
+    inventory = json.loads(inventory_file.read_text(encoding="utf-8"))
+    devices = inventory["alsa"]
+    if (inventory["schemaVersion"] != 1 or inventory["defaultAlsaIndex"] != -1
+            or len(devices) != 1 or devices[0]["idHex"] != b"hw:Virtual".hex()
+            or devices[0]["index"] != 0 or devices[0]["transport"] != "ALSA-hw"):
+        raise RuntimeError("native-output-selection: ALSA inventory differs from the fixture")
+
+    report, log = run_player(app, source, case_dir, config, environment,
+                             "--output-device-index", str(devices[0]["index"]), "--exclusive-mode")
+    if (not report["playbackStarted"] or "openDevice success device=hw:Virtual exclusive=1" not in log
+            or log.count("finalizePlayback") != 1 or "errorReceived" in log):
+        raise RuntimeError("native-output-selection: selected ALSA PCM did not finish in exclusive mode")
+    print("native-output-selection: PASS")
 
 
 if __name__ == "__main__":

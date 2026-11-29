@@ -12,9 +12,9 @@ class QCommandLineParser;
 // code. Returns std::nullopt when the probe option was not set and normal
 // startup should continue.
 std::optional<int> runAsioProbeIfRequested(const QCommandLineParser &parser);
-#if defined(Q_OS_WINDOWS)
-// Export the Windows output inventory and exit when the option is present.
-std::optional<int> exportWindowsOutputDevicesIfRequested(const QCommandLineParser &parser);
+#if defined(Q_OS_WINDOWS) || defined(Q_OS_LINUX)
+// Export the platform's output inventory and exit when the option is present.
+std::optional<int> exportOutputDevicesIfRequested(const QCommandLineParser &parser);
 #endif
 
 // Register all automation CLI options on the given parser. Call this before

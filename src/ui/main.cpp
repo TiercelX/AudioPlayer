@@ -31,8 +31,8 @@ int main(int argc, char *argv[])
     parser.addPositionalArgument(QStringLiteral("source"), QStringLiteral("Optional audio file to load on startup."));
     parser.process(a);
 
-#if defined(Q_OS_WINDOWS)
-    if (const auto inventoryExit = exportWindowsOutputDevicesIfRequested(parser)) {
+#if defined(Q_OS_WINDOWS) || defined(Q_OS_LINUX)
+    if (const auto inventoryExit = exportOutputDevicesIfRequested(parser)) {
         return *inventoryExit;
     }
 #endif

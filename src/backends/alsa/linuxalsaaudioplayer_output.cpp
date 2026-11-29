@@ -59,7 +59,7 @@ PcmStreamFormat LinuxAlsaAudioPlayer::decoderFormatForOutput(const PcmStreamForm
     return decoderFormat;
 }
 
-QList<AudioOutputDeviceInfo> LinuxAlsaAudioPlayer::enumerateAlsaOutputDevices() const
+QList<AudioOutputDeviceInfo> LinuxAlsaAudioPlayer::enumerateAlsaOutputDevices()
 {
     QList<AudioOutputDeviceInfo> devices;
 
@@ -72,7 +72,7 @@ QList<AudioOutputDeviceInfo> LinuxAlsaAudioPlayer::enumerateAlsaOutputDevices() 
         return devices;
     }
 
-    for (void **n = hints; *n; n++) {
+    for (void **n = hints; n && *n; n++) {
         char *name = snd_device_name_get_hint(*n, "NAME");
         char *desc = snd_device_name_get_hint(*n, "DESC");
         char *io = snd_device_name_get_hint(*n, "IOID");
@@ -111,7 +111,7 @@ QList<AudioOutputDeviceInfo> LinuxAlsaAudioPlayer::enumerateAlsaOutputDevices() 
     return devices;
 }
 
-QAudioFormat LinuxAlsaAudioPlayer::probeAlsaDevicePreferredFormat(const QString &deviceName) const
+QAudioFormat LinuxAlsaAudioPlayer::probeAlsaDevicePreferredFormat(const QString &deviceName)
 {
     QAudioFormat format;
 
@@ -119,16 +119,16 @@ QAudioFormat LinuxAlsaAudioPlayer::probeAlsaDevicePreferredFormat(const QString 
     int err = snd_pcm_open(&probeHandle, deviceName.toUtf8().constData(),
                            SND_PCM_STREAM_PLAYBACK, SND_PCM_NONBLOCK);
     if (err < 0) {
-        format.setSampleRate(44100);
-        format.setChannelCount(2);
-        format.setSampleFormat(QAudioFormat::Int16);
         return format;
     }
 
     snd_pcm_hw_params_t *params;
     snd_pcm_hw_params_alloca(&params);
-    snd_pcm_hw_params_any(probeHandle, params);
-    snd_pcm_hw_params_set_access(probeHandle, params, SND_PCM_ACCESS_RW_INTERLEAVED);
+    if (snd_pcm_hw_params_any(probeHandle, params) < 0
+        || snd_pcm_hw_params_set_access(probeHandle, params, SND_PCM_ACCESS_RW_INTERLEAVED) < 0) {
+        snd_pcm_close(probeHandle);
+        return format;
+    }
 
     unsigned int rate = 44100;
     snd_pcm_hw_params_get_rate_max(params, &rate, nullptr);

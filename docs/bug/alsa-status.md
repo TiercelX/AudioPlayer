@@ -2,6 +2,14 @@
 
 本文件跟踪 Linux ALSA 音频后端的开发进度和已知问题。
 
+## 桌面输出控制与设备清单
+
+- 桌面输出菜单、`--output-device-index` 和 `--output-devices-json` 共用
+  原生 ALSA 枚举。独占开关接入 ALSA，精确播放在独占模式下可用。
+  暂停时更改设备或模式会释放旧管线，恢复时按当前位置打开新配置。
+- `scripts/test-linux-playback.py` 通过虚拟 `hw:Virtual` 检查 JSON
+  设备索引、按索引启动独占路径和自然结束。真实声卡独占及热插拔仍待实测。
+
 ## 当前验证：2026-11-29（Linux 终端播放器）
 
 - `AudioPlayer --cli [source]` 通过 Qt Core 启动 Linux ALSA 和内置 libav。
