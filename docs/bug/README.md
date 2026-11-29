@@ -10,7 +10,6 @@ evidence limits, next steps, and dated notes here.
 | --- | --- |
 | `wasapi-anomaly-status.md` | Windows WASAPI shared/exclusive/stability-mode behavior, output switching, recovery, submitted PCM, and endpoint-output anomaly evidence. |
 | `asio-status.md` | Windows ASIO backend behavior, ASIO driver selection, driver lifecycle, playback validation, and ASIO-specific regressions. |
-| `mimo-asio-handoff-20260524.md` | Point-in-time MiMo Claude Code handoff for the Creative/Sound Blaster ASIO recovery worktree and follow-up cleanup notes. |
 | `playback-cache-status.md` | Playback source preparation, sidecar remux cache, cache settings UI, cache pruning, and local diagnostic/cache retention behavior. |
 | `harness-report-status.md` | Smoke/regression/loopback harness reports, evidence bundles, report schema, result contracts, and automation reliability. |
 | `bit-depth-precision-status.md` | Bit-depth precision output, source-bit-depth-first matching, noise shaping (2nd-order LNS), and 32→24/32→16 conversion roadmap. |
@@ -19,6 +18,13 @@ evidence limits, next steps, and dated notes here.
 | `alsa-status.md` | Linux ALSA 后端开发进度、设备枚举、格式协商、独占模式验证和已知限制。 |
 | `media-foundation-status.md` | Windows Media Foundation、原始 Dolby sidecar 的压缩类型/样本探测，以及历史交叉证据。 |
 | `eac3-joc-status.md` | E-AC-3/JOC/Atmos native decoder、metadata、scene/panner、SOFA/BRIR 和自研 stereo 路线的当前状态。 |
+
+## Historical records
+
+- [Harness and report history](archive/harness-report-history.md)
+- [ASIO code map and split history](archive/asio-code-map-history.md)
+- [MiMo ASIO handoff from May 24, 2026](archive/mimo-asio-handoff-20260524.md)
+- [WASAPI anomaly history](archive/wasapi-anomaly-history-2026-05-20.md)
 
 ## Ownership rules
 
