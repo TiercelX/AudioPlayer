@@ -88,6 +88,20 @@ AUDIOPLAYER_FFPROBE_PATH="$PWD/build-linux/ffmpeg-audio-core/bin/ffprobe" \
     ./build-linux/AudioPlayer
 ```
 
+## 安装和桌面打开
+
+解压 Ubuntu 测试包后，可从解压目录打开本地音频：
+
+```bash
+./bin/AudioPlayer "/path/to/sample.flac"
+```
+
+从源码安装可执行 `cmake --install build-linux --prefix /path/to/prefix`。
+安装会把仓库自编译的工具放在 `bin/audioplayer-tools/`，并在
+`share/applications/` 提供 AudioPlayer 的桌面条目。桌面会话需要能从
+`PATH` 找到该前缀下的 `AudioPlayer`，且前缀的 `share` 目录应在
+`XDG_DATA_DIRS` 中。直接运行解压包中的程序时可继续使用上面的命令。
+
 ## 验证 ALSA 设备
 
 ### 查看声卡信息

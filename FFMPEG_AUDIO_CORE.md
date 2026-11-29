@@ -64,7 +64,8 @@ They may still work with larger FFmpeg builds, but the project should not promis
 - Runtime probing still has code paths for missing `ffprobe`, but the default
   packaging path must ship the slim self-built `ffprobe.exe`.
 - Runtime tool lookup uses this order independently for `ffmpeg` and `ffprobe`:
-  1. executable beside the app (`ffmpeg.exe`/`ffprobe.exe`, or Unix names);
+  1. on Linux, the executable in `audioplayer-tools/` beside the app, then
+     the executable beside the app (`ffmpeg.exe`/`ffprobe.exe`, or Unix names);
   2. the file or directory named by `AUDIOPLAYER_FFMPEG_PATH` or
      `AUDIOPLAYER_FFPROBE_PATH`;
   3. the corresponding executable on the global `PATH`.

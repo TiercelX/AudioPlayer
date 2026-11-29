@@ -41,16 +41,6 @@ void LinuxAlsaAudioPlayer::closeAlsaDevice()
     }
 }
 
-QString LinuxAlsaAudioPlayer::locateFfmpegExecutable() const
-{
-    QString ffmpegPath = qEnvironmentVariable("AUDIOPLAYER_FFMPEG_PATH");
-    if (!ffmpegPath.isEmpty()) {
-        return ffmpegPath;
-    }
-
-    return QStringLiteral("ffmpeg");
-}
-
 QString LinuxAlsaAudioPlayer::channelLayoutForCount(int channelCount) const
 {
     return AudioUtils::channelLayoutForCount(channelCount);

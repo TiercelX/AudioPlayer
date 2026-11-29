@@ -6,6 +6,23 @@ workflow rules in `AGENTS.md` and `docs/dev/*.md`. See the
 [validation history](archive/harness-report-history.md) for earlier CI runs, package baselines,
 and dated diagnostic records.
 
+## Status refresh: 2026-11-29 (Linux install and desktop launch)
+
+- CMake installs the pinned `ffmpeg` and `ffprobe` under
+  `bin/audioplayer-tools/` and installs the AudioPlayer desktop entry under
+  `share/applications/`. Linux tools use the shared app-local resolver.
+- PASS: Debian Debug build with self-built FFmpeg 9.1 and `AudioPlayerTests`.
+  `cmake --install /workspace/scratch/audio-strict-build --prefix '/workspace/scratch/audio-linux-package/AudioPlayer install'`
+  installed both tools, each reported 9.1, and `desktop-file-validate` accepted the entry.
+- PASS: with both FFmpeg path overrides unset, `strace -f -e trace=execve`
+  observed the installed player's private `ffprobe`. The virtual PCM
+  matched the 50 ms input. A `gio launch` check passed a filename containing
+  spaces through the desktop entry and played the full 24-bit fixture.
+  See `/workspace/scratch/audio-linux-package/{install,execve,desktop-argv}.log`.
+- The local Debian Qt SDK needed its existing plugin path for offscreen
+  launch. The release archive built with the pinned Qt SDK and actual
+  hardware playback remain unverified for this change.
+
 ## Status refresh: 2026-11-29 (Required development audio core)
 
 - Development CMake configurations and both Debug CI jobs require the pinned

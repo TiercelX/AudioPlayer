@@ -9,6 +9,7 @@
 #include "pcmseekcache.h"
 #include "playbacksourceservice.h"
 #include "playerlogger.h"
+#include "toollocator.h"
 
 #include <QFileInfo>
 #include <QThread>
@@ -444,7 +445,7 @@ bool LinuxAlsaAudioPlayer::seekWhilePlaying(qint64 positionMs)
         int outputChannelCount = m_outputPcmFormat.channelCount;
         connect(m_decoderThread, &QThread::started, this,
                 [this, sessId, positionMs, decFormat, srcPath, srcCodecName, srcChannelCount, outputChannelCount]() {
-                    QString ffmpegPath = locateFfmpegExecutable();
+                    QString ffmpegPath = AudioUtils::locateFfmpegExecutable();
                     QString channelLayout = channelLayoutForCount(decFormat.channelCount);
                     const QString rawInputFormat = rawInputFormatForSource();
                     QStringList args;
@@ -748,7 +749,7 @@ void LinuxAlsaAudioPlayer::startPipeline(qint64 startPositionMs,
         int outputChannelCount = m_outputPcmFormat.channelCount;
         connect(m_decoderThread, &QThread::started, m_decoderWorker,
                 [this, sessId, startMs, decFormat, srcPath, srcCodecName, srcChannelCount, outputChannelCount]() {
-                    QString ffmpegPath = locateFfmpegExecutable();
+                    QString ffmpegPath = AudioUtils::locateFfmpegExecutable();
                     QString channelLayout = channelLayoutForCount(decFormat.channelCount);
                     const QString rawInputFormat = rawInputFormatForSource();
                     QStringList args;

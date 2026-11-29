@@ -1730,6 +1730,13 @@ qt_generate_deploy_app_script(
     OUTPUT_SCRIPT deploy_script
     NO_UNSUPPORTED_PLATFORM_ERROR
 )
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    install(PROGRAMS ${AUDIOPLAYER_AUDIO_CORE_REQUIRED_TOOLS}
+        DESTINATION "${CMAKE_INSTALL_BINDIR}/audioplayer-tools")
+    install(FILES packaging/linux/io.github.TiercelX.AudioPlayer.desktop
+        DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/applications")
+endif()
+
 install(SCRIPT ${deploy_script})
 
 # 单元测试

@@ -101,7 +101,6 @@ private:
     AudioOutputDeviceInfo resolveOutputDeviceInfo(bool *usesDefault = nullptr) const;
     QList<AudioOutputDeviceInfo> enumerateAlsaOutputDevices() const;
     QAudioFormat probeAlsaDevicePreferredFormat(const QString &deviceName) const;
-    QString locateFfmpegExecutable() const;
     QString channelLayoutForCount(int channelCount) const;
     QString rawInputFormatForSource() const;
     PcmStreamFormat decoderFormatForOutput(const PcmStreamFormat &outputFormat) const;
