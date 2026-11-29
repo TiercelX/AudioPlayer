@@ -1,0 +1,21 @@
+name: Install pinned Qt
+description: Install the Qt SDK selected in versions/qt.txt.
+runs:
+  using: composite
+  steps:
+    - id: version
+      shell: bash
+      run: |
+        version=$(tr -d '\r\n' < versions/qt.txt)
+        [[ "$version" =~ ^6\.[0-9]+\.[0-9]+$ ]]
+        printf 'qt=%s\n' "$version" >> "$GITHUB_OUTPUT"
+    - if: runner.os == 'Windows'
+      shell: pwsh
+      env:
+        QT_VERSION: ${{ steps.version.outputs.qt }}
+      run: ./scripts/install-ci-qt-windows.ps1 -Version $env:QT_VERSION
+    - if: runner.os == 'Linux'
+      uses: jurplel/install-qt-action@v4
+      with:
+        version: ${{ steps.version.outputs.qt }}
+        modules: qtmultimedia

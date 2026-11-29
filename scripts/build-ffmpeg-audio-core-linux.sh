@@ -4,8 +4,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-FFMPEG_VERSION="${FFMPEG_VERSION:-9.0.1}"
-SOURCE_DIR="${SOURCE_DIR:-$REPO_ROOT/build-linux/ffmpeg-src}"
+FFMPEG_VERSION="${FFMPEG_VERSION:-$(cat "$REPO_ROOT/versions/ffmpeg.txt")}"
+SOURCE_DIR="${SOURCE_DIR:-$REPO_ROOT/build-linux/ffmpeg-src-$FFMPEG_VERSION}"
 PREFIX_DIR="${PREFIX_DIR:-$REPO_ROOT/build-linux/ffmpeg-audio-core}"
 JOBS="${JOBS:-$(nproc)}"
 PROFILE="${PROFILE:-runtime-with-ffprobe}"

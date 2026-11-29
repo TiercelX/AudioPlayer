@@ -18,7 +18,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$script:FfmpegVersion = "9.0.1"
+$script:FfmpegVersion = (Get-Content (Join-Path $PSScriptRoot "../versions/ffmpeg.txt") -Raw).Trim()
 
 function Convert-ToBashPath {
     param(
@@ -498,8 +498,15 @@ $scriptLines += @(
     '[[ -n "${FFMPEG_AR:-}" ]] && configure_cmd+=("--ar=$FFMPEG_AR")',
     '[[ -n "${FFMPEG_NM:-}" ]] && configure_cmd+=("--nm=$FFMPEG_NM")',
     '"${configure_cmd[@]}" "${configure_args[@]}"',
-    '"$MAKE_CMD" -j"$JOBS"',
-    '"$MAKE_CMD" install'
+    '',
+    'make_args=()',
+    '# The native mscl helper cannot launch the MSYS shell compiler wrapper.',
+    '# This script does a clean build, so it does not need generated dependency files.',
+    'if [[ -n "${FFMPEG_CC:-}" ]] && grep -q "^MSCL :=" Makefile; then',
+    '  make_args+=(CC_DEPFLAGS= CXX_DEPFLAGS= OBJCC_DEPFLAGS= AS_DEPFLAGS= HOSTCC_DEPFLAGS=)',
+    'fi',
+    '"$MAKE_CMD" "${make_args[@]}" -j"$JOBS"',
+    '"$MAKE_CMD" "${make_args[@]}" install'
 )
 
 $outputDir = Split-Path -Parent $OutputScript
@@ -532,7 +539,7 @@ if ($RunBuild) {
         $SourceDir = [System.Environment]::GetEnvironmentVariable("AUDIOPLAYER_FFMPEG_SOURCE_DIR")
     }
     if ([string]::IsNullOrWhiteSpace($SourceDir)) {
-        $SourceDir = Join-Path $buildRoot "ffmpeg-src"
+        $SourceDir = Join-Path $buildRoot "ffmpeg-src-$script:FfmpegVersion"
     } elseif (-not [System.IO.Path]::IsPathRooted($SourceDir)) {
         $SourceDir = Join-Path $repoRoot $SourceDir
     }

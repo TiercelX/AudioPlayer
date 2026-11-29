@@ -1,0 +1,149 @@
+name: Release test packages
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['**', '!automation/dependency-versions']
+    paths:
+      - .github/workflows/release-packages.yml
+      - .github/actions/install-qt/**
+      - scripts/install-ci-qt-windows.ps1
+      - scripts/build-ffmpeg-audio-core*
+      - versions/**
+  pull_request:
+    branches: [main]
+    paths:
+      - versions/**
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/install-qt
+      - uses: msys2/setup-msys2@v2
+        id: msys2
+        with:
+          msystem: MSYS
+          install: make nasm pkgconf
+      - name: Build FFmpeg audio core
+        shell: pwsh
+        env:
+          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
+        run: |
+          ./scripts/build-ffmpeg-audio-core.ps1 -Toolchain msvc -RunBuild `
+            -Msys2ShellPath (Join-Path $env:MSYS2_LOCATION 'msys2_shell.cmd') `
+            -PrefixDir build-release/ffmpeg-audio-core/runtime-with-ffprobe-msvc
+      - name: Build and deploy Release
+        shell: pwsh
+        run: |
+          cmake -S . -B build-release -G 'Visual Studio 18 2026' -A x64 `
+            "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR" `
+            -DAUDIOPLAYER_REQUIRE_FFMPEG_AUDIO_CORE=ON `
+            -DAUDIOPLAYER_REQUIRE_LIBAV_DECODER=ON
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build-release --config Release --parallel --target AudioPlayer AudioPlayerTests
+      - name: Run unit tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: ctest --test-dir build-release -C Release --output-on-failure --no-tests=error -R '^AudioPlayerTests$'
+      - name: Verify and archive the playable bundle
+        shell: pwsh
+        run: |
+          $bundle = (Get-Content build-release/playable/Release/LATEST.txt -Raw).Trim()
+          foreach ($file in 'AudioPlayer.exe', 'ffmpeg.exe', 'ffprobe.exe', 'platforms/qwindows.dll') {
+            if (!(Test-Path (Join-Path $bundle $file) -PathType Leaf)) {
+              throw "Missing bundled file: $file"
+            }
+          }
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          Remove-Item Env:QT_PLUGIN_PATH, Env:QT_QPA_PLATFORM_PLUGIN_PATH -ErrorAction SilentlyContinue
+          foreach ($tool in 'ffmpeg.exe', 'ffprobe.exe') {
+            & (Join-Path $bundle $tool) -version
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          Set-Content (Join-Path $bundle 'BUILD-COMMIT.txt') $env:GITHUB_SHA
+          Compress-Archive -Path "$bundle/*" -DestinationPath "AudioPlayer-windows-x64-$env:GITHUB_SHA.zip"
+      - name: Upload Windows package
+        uses: actions/upload-artifact@v7
+        with:
+          path: AudioPlayer-windows-x64-${{ github.sha }}.zip
+          if-no-files-found: error
+          archive: false
+      - name: Smoke-test packaged app on the headless runner
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+          QT_COMMAND_LINE_PARSER_NO_GUI_MESSAGE_BOXES: '1'
+          QT_FORCE_STDERR_LOGGING: '1'
+          QT_DEBUG_PLUGINS: '1'
+        run: |
+          $bundle = (Get-Content build-release/playable/Release/LATEST.txt -Raw).Trim()
+          # The portable archive has the Windows platform plugin. Add the CI-only plugin after archiving.
+          Copy-Item (Join-Path $env:QT_ROOT_DIR 'plugins/platforms/qoffscreen.dll') (Join-Path $bundle 'platforms')
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          Remove-Item Env:QT_PLUGIN_PATH, Env:QT_QPA_PLATFORM_PLUGIN_PATH -ErrorAction SilentlyContinue
+          $env:AUDIOPLAYER_LOG_FILE = Join-Path $env:RUNNER_TEMP 'audioplayer-release-smoke.log'
+          $stderr = Join-Path $env:RUNNER_TEMP 'audioplayer-release-stderr.log'
+          $app = Start-Process (Join-Path $bundle 'AudioPlayer.exe') -WorkingDirectory $bundle `
+            -ArgumentList '--quit-after-ms', '500' -RedirectStandardError $stderr -PassThru
+          try {
+            if (!$app.WaitForExit(20000)) {
+              $app.Kill()
+              $app.WaitForExit()
+              throw 'Bundled AudioPlayer did not exit within 20 seconds'
+            }
+            if ($app.ExitCode -ne 0) { throw "Bundled AudioPlayer exited with $($app.ExitCode)" }
+          } finally {
+            foreach ($log in $stderr, $env:AUDIOPLAYER_LOG_FILE) {
+              if (Test-Path $log) { Get-Content $log -Tail 80 }
+            }
+          }
+
+  ubuntu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libgl1-mesa-dev libpulse0 libxcb-cursor0 \
+            libva2 libva-drm2 libva-x11-2 nasm ninja-build patchelf pkg-config xauth xvfb
+      - uses: ./.github/actions/install-qt
+      - name: Build FFmpeg audio core
+        run: JOBS=2 bash scripts/build-ffmpeg-audio-core-linux.sh
+      - name: Build and deploy Release
+        run: |
+          cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR" \
+            -DCMAKE_INSTALL_BINDIR=bin -DCMAKE_INSTALL_LIBDIR=lib \
+            '-DCMAKE_INSTALL_RPATH=$ORIGIN/../lib' \
+            -DAUDIOPLAYER_FFMPEG_AUDIO_CORE_ROOT="$PWD/build-linux/ffmpeg-audio-core" \
+            -DAUDIOPLAYER_REQUIRE_FFMPEG_AUDIO_CORE=ON \
+            -DAUDIOPLAYER_REQUIRE_LIBAV_DECODER=ON
+          cmake --build build-release --parallel 2 --target AudioPlayer AudioPlayerTests
+          cmake --install build-release --prefix "$PWD/package"
+          install -m 755 build-linux/ffmpeg-audio-core/bin/{ffmpeg,ffprobe} package/bin/
+      - name: Run unit tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: ctest --test-dir build-release --output-on-failure --no-tests=error -R '^AudioPlayerTests$'
+      - name: Verify and archive the playable bundle
+        run: |
+          unset LD_LIBRARY_PATH QT_PLUGIN_PATH QT_QPA_PLATFORM_PLUGIN_PATH
+          package/bin/ffmpeg -version
+          package/bin/ffprobe -version
+          QT_QPA_PLATFORM=xcb timeout 20s xvfb-run -a package/bin/AudioPlayer --quit-after-ms 500
+          printf '%s\n' "$GITHUB_SHA" > package/BUILD-COMMIT.txt
+          tar -czf "AudioPlayer-ubuntu-x64-$GITHUB_SHA.tar.gz" -C package .
+      - name: Upload Ubuntu package
+        uses: actions/upload-artifact@v7
+        with:
+          path: AudioPlayer-ubuntu-x64-${{ github.sha }}.tar.gz
+          if-no-files-found: error
+          archive: false
