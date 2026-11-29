@@ -6,6 +6,18 @@ workflow rules in `AGENTS.md` and `docs/dev/*.md`. See the
 [validation history](archive/harness-report-history.md) for earlier CI runs, package baselines,
 and dated diagnostic records.
 
+## Status refresh: 2026-11-29 (Linux playback smoke)
+
+- Linux Debug CI runs
+  `python3 scripts/test-linux-playback.py build-ci/AudioPlayer build-linux/ffmpeg-audio-core build-ci/linux-playback-smoke`
+  and uploads its app reports, diagnostic logs, and stderr.
+- PASS in Codex Cloud with the strict Debug player. The smoke checks complete
+  PCM and natural completion for 50 ms 16-bit WAV and 24-bit WAV, plus the
+  device-open error for an unavailable default PCM.
+  Local evidence: `/workspace/scratch/audio-linux-smoke/`.
+- The temporary ALSA file PCM captures submitted data locally. Physical
+  output remains INCONCLUSIVE.
+
 ## Status refresh: 2026-11-29 (Linux install and desktop launch)
 
 - CMake installs the pinned `ffmpeg` and `ffprobe` under

@@ -74,6 +74,8 @@ jobs:
         run: cmake --build build-ci --parallel 2 --target AudioPlayer AudioPlayerTests
       - name: Run unit tests
         run: ctest --test-dir build-ci --output-on-failure --no-tests=error -R '^AudioPlayerTests$'
+      - name: Run virtual ALSA playback smoke
+        run: python3 scripts/test-linux-playback.py build-ci/AudioPlayer build-linux/ffmpeg-audio-core build-ci/linux-playback-smoke
       - name: Upload test logs
         if: always()
         uses: actions/upload-artifact@v7
@@ -82,3 +84,6 @@ jobs:
           path: |
             build-ci/test-trace.txt
             build-ci/Testing/Temporary/*.log
+            build-ci/linux-playback-smoke/**/*.json
+            build-ci/linux-playback-smoke/**/*.jsonl
+            build-ci/linux-playback-smoke/**/*.log
