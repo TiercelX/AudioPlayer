@@ -1,7 +1,8 @@
 # ChatGPT GitHub workflow
 
-Use this page to save Codex/local quota by doing read-only work in ChatGPT with
-GitHub context, while keeping execution and validation claims honest.
+Use ChatGPT/GitHub for read-only review of committed material when it is
+convenient. Keep related edits and validation together in the active Codex
+workspace.
 
 ## Use ChatGPT/GitHub for
 
@@ -32,20 +33,15 @@ Those claims require Codex/local workspace evidence or user-provided artifacts.
   local untracked files.
 - Creating commits, pushes, tags, or release artifacts.
 
-## Push cadence
+## Checkpoint before switching sessions
 
-- After each stable completed change, Codex/local should commit and push the
-  current collaboration branch unless the user explicitly says not to.
-- For longer implementation sessions, Codex/local should avoid leaving validated
-  work local-only for more than about 60-90 minutes. If the work is not yet
-  committable, narrow to the next completed validated slice rather than pushing
-  a partial or failing state.
-- Push before asking ChatGPT/GitHub to review current code, otherwise that
-  review may be based on stale committed context.
-- This lets the user inspect the latest state from ChatGPT/GitHub and bring
-  back review notes or prompts without spending Codex/local quota on read-only
-  analysis.
-- Analysis-only turns do not require commits or pushes.
+- Carry a branch and commit into the review so the reader can verify the
+  revision. For uncommitted work, review in the active workspace or share the
+  relevant diff.
+- Push completed changes according to the
+  [release workflow](release-workflow.md).
+- Use the [Codex workflow](codex-workflow.md) for the evidence and next steps
+  needed to resume implementation.
 
 ## Good ChatGPT/GitHub prompts
 

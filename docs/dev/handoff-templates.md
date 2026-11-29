@@ -1,64 +1,33 @@
 # Handoff templates
 
-Use this page when giving work to a Codex Luna subagent, DeepSeek MCP, manually
-operated Claude Code, or opencode. Keep evidence claims honest: DeepSeek MCP is
-advisory only, while Luna, Claude Code, and opencode can establish local
-evidence only when they actually run commands or inspect local artifacts.
+Use these templates when work moves between sessions or a focused review needs
+additional context. Local validation claims require captured command results
+or inspected artifacts.
 
-## Codex Sol-to-Luna execution prompt
+## Codex execution handoff
 
-Use this when Codex is running on GPT-5.6 Sol. Sol retains supervision and final
-judgment; the GPT-5.6 Luna subagent performs the bounded local work.
+Use when a task is delegated or resumed in another session.
 
 ```text
-You are a GPT-5.6 Luna execution subagent for AudioPlayer. Work only in the
-shared workspace and scope below. You are not the final decision maker.
+Goal and acceptance criteria:
+<one concrete outcome>
 
-Task:
-<one bounded local execution task>
+Checkout and scope:
+<branch, commit, existing changes, files in scope>
 
-Reasoning effort:
-- <low|medium|high|xhigh|max; state the selected value explicitly>
-- Default to `medium`; use `low` for simple searches, read-only checks, or
-  mechanical documentation work; use `high` for high-risk implementation,
-  complex diagnosis, or independent review when deeper reasoning has practical
-  value. Use `xhigh` or `max` only for an explicitly required or hardest
-  quality-first task, or when representative validation shows a benefit.
-- The actual GPT-5.6 Luna setting must match this field; do not rely on implicit
-  inheritance.
+Evidence already available:
+<commands, results, report or log paths, evidence limits>
 
-Allowed files and commands:
-- <exact files or directories>
-- <checked-in scripts or narrow commands>
+Next step:
+<remaining work and the smallest relevant validation>
 
-Do not touch:
-- <files or areas owned by the supervising Sol agent or another active agent>
-- unrelated user changes, local media, build outputs, logs, or generated reports
-  unless the task explicitly requires them
-
-Required context:
-- AGENTS.md
-- docs/dev/agent-workflow.md
-- docs/dev/codex-workflow.md
-- <narrow task-specific docs/status tracker>
-
-Execution:
-- Inspect current git status before editing.
-- Use apply_patch for intentional file edits.
-- Work through the task end to end where safe: search/read, implement, run the
-  requested validation, inspect the diff and status, and prepare the handback.
-- Avoid stopping after reconnaissance or handing the same exploration to another
-  Luna; ask for a second Luna only for an independent read-only high-risk review.
-- Run the smallest relevant checked-in validation.
-- Do not broaden scope or overwrite unrelated changes.
-- Do not commit or push unless Sol explicitly assigns that action.
-
-Return to Sol:
-- changed files
-- exact commands run and results
-- evidence/report paths inspected or generated
-- remaining risks, ambiguities, and untouched user changes
+Return:
+<changed files, checks and results, unresolved items>
 ```
+
+For delegated edits, specify file ownership and who handles commits and pushes.
+For a resumed session, confirm the checkout and reuse validation that still
+applies.
 
 ## Prepare evidence
 
@@ -83,8 +52,8 @@ when the summary points to a specific event window.
 
 ## DeepSeek log triage prompt
 
-Use `deepseek_log_triage` with v4-pro thinking for risky WASAPI/playback work.
-Template:
+Use the configured log-triage tool when focused WASAPI or playback evidence
+needs a second opinion.
 
 ```text
 You are reviewing AudioPlayer harness evidence as an advisory sidecar only.

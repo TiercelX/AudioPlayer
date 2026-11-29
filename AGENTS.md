@@ -19,7 +19,7 @@ Durable rules for this Qt desktop app. Detailed guidance lives in `docs/dev/*.md
 - General workflow and scope: `docs/dev/agent-workflow.md`.
 - Code/file navigation map: `docs/dev/code-map.md`.
 - ChatGPT/GitHub read-only review flow: `docs/dev/chatgpt-github-workflow.md`.
-- Codex Sol/Luna supervisor-executor workflow: `docs/dev/codex-workflow.md`.
+- Codex execution and resumption workflow: `docs/dev/codex-workflow.md`.
 - DeepSeek MCP sidecar workflow: `docs/dev/deepseek-mcp-workflow.md`.
 - Claude Code co-primary workflow: `docs/dev/claude-code-workflow.md`.
 - opencode local-agent workflow: `docs/dev/opencode-workflow.md`.
@@ -39,17 +39,9 @@ Durable rules for this Qt desktop app. Detailed guidance lives in `docs/dev/*.md
 
 ## Work modes
 - Use ChatGPT/GitHub for read-only analysis, planning, review, and documentation drafts.
-- When Codex runs on GPT-5.6 Sol, keep Sol as the supervising agent and delegate
-  bounded local execution to a GPT-5.6 Luna subagent by default. Local execution
-  includes repository searches, file edits, builds, tests, log/report inspection,
-  and other command-heavy work; target Luna for about 80% of that practical work
-  (normally 75%-85%). Sol owns task framing, scope, final diff review, evidence
-  judgment, status landing, and the final response. See
-  `docs/dev/codex-workflow.md`.
-- Set GPT-5.6 Luna's `reasoning_effort` explicitly in every Sol-to-Luna handoff; use `medium` by default.
-- Use DeepSeek MCP as a sidecar for quota-saving summaries, planning drafts, diff review, log triage, and prompt compression when its output can be treated as advisory.
-- Prefer DeepSeek v4-pro with thinking enabled for higher-strength sidecar review/planning/triage work, but keep Codex/local responsible for final edits and validation.
-- Use Codex/local workspace for file edits, builds, smoke tests, log inspection, commits, and pushes.
+- Use the active Codex cloud or local workspace for bounded implementation and validation. Follow [the Codex workflow](docs/dev/codex-workflow.md) for reusing evidence and resuming work.
+- Delegate only when the session permits it and there is a bounded task with a clear handback. The primary session owns final evidence and delivery.
+- Use DeepSeek MCP for focused advisory review or triage when it is configured and useful. Verify findings against workspace evidence.
 - Use Claude Code as a co-primary agent alongside Codex/local. Claude Code may use MiMo, DeepSeek, Claude, or another model as its main model, while DeepSeek MCP remains available as an advisory sidecar. Co-primary agents have the same responsibilities (file edits, builds, smoke tests, log inspection, commits, pushes). Prevent conflicts by using separate branches: Codex on `codex-*`; Claude Code on a main-model branch prefix such as `MiMo-*`, `DeepSeek-*`, or `Claude-*`. See `docs/dev/claude-code-workflow.md`.
 - Use opencode with Xiaomi MiMo as a local implementation agent when it can read/write the worktree and run local commands. Treat opencode output as advisory only if it cannot execute locally. Prevent conflicts with separate worktrees and branch names that include both executor and model, such as `opencode-MiMo-*`. See `docs/dev/opencode-workflow.md`.
 - Do not claim local validation from GitHub-only context; see `docs/dev/chatgpt-github-workflow.md`.

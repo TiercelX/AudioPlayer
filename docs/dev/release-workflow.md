@@ -14,10 +14,8 @@ Use this page for git, push, and release expectations.
 - After each stable completed change, push the current collaboration branch to
   GitHub unless the user explicitly says not to. This keeps ChatGPT/GitHub
   review context current without spending local Codex time on read-only review.
-- Do not let validated implementation work sit only in the local workspace for
-  long stretches. As a default cadence, create a scoped commit and push after
-  each validated stable checkpoint; during long implementation sessions, aim to
-  reach such a checkpoint and push at least every 60-90 minutes.
+- Commit and push long-running work at completed, validated checkpoints.
+  Record the current commit and relevant evidence before changing sessions.
 - If a task is still exploratory, failing validation, or behaviorally partial,
   do not make a misleading commit just to satisfy the clock. Instead narrow the
   scope to the next completed, validated slice that can be committed honestly.

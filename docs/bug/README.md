@@ -24,6 +24,7 @@ evidence limits, next steps, and dated notes here.
 - [Harness and report history](archive/harness-report-history.md)
 - [ASIO code map and split history](archive/asio-code-map-history.md)
 - [MiMo ASIO handoff from May 24, 2026](archive/mimo-asio-handoff-20260524.md)
+- [Earlier Codex Sol/Luna workflow](archive/codex-sol-luna-workflow.md)
 - [WASAPI anomaly history](archive/wasapi-anomaly-history-2026-05-20.md)
 
 ## Ownership rules
