@@ -108,7 +108,8 @@ public:
                          WasapiArtifactTrackingConfig artifactTracking = {},
                          bool exclusiveMode = false,
                          bool stabilityMode = false,
-                         bool spatialStaticBedRequested = false);
+                         bool spatialStaticBedRequested = false,
+                         bool retryUnsupportedExclusiveFormat = false);
 
 
     bool flushSpatialEndpoint(const QAudioDevice &device,
@@ -867,8 +868,10 @@ private:
     qint64 m_rateLastLogTimeMs = 0;
     qint64 m_lastRenderCallbackTime = 0;
     bool m_exclusiveModeActive = false;
+    bool m_exclusiveFormatRejected = false;
 public:
     bool exclusiveModeActive() const { return m_exclusiveModeActive; }
+    bool exclusiveFormatRejected() const { return m_exclusiveFormatRejected; }
 private:
     quint64 m_outputBufferGeneration = 0;
     QByteArray m_submittedRenderTail;

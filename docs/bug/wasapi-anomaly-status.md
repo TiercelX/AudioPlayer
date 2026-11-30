@@ -14,6 +14,16 @@ anomaly investigation. Keep durable cross-task rules in `AGENTS.md` and
 - WASAPI switching principles: `docs/dev/wasapi-switching.md`
 - Git and release workflow: `docs/dev/release-workflow.md`
 
+## Exclusive PCM initialization fallback
+
+- If a format passes the exclusive support probe but initialization returns
+  `AUDCLNT_E_UNSUPPORTED_FORMAT`, the current startup skips that format and
+  tries the next exclusive candidate. After the candidates are exhausted,
+  the player negotiates a shared format and uses that format for decoding.
+- A rejected attempt is released before the decoder starts. The existing
+  error handling continues to cover device and non-format failures.
+  Playback and driver-specific fallback still need an actual Windows endpoint.
+
 ## Status refresh: 2026-06-30 (libav multi-channel image and startup-rate check)
 
 - **Symptom under review**: User manual testing reported that libav playback

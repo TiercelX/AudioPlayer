@@ -293,7 +293,9 @@ void LinuxAlsaAudioPlayer::setOutputDeviceId(const QByteArray &deviceId)
                           .arg(QString::fromUtf8(normalizedDeviceId))
                           .arg(static_cast<int>(m_playbackState)));
 
-    if (m_playbackState == PlaybackState::Playing && m_audioStarted) {
+    if (m_playbackState == PlaybackState::Paused && m_audioStarted) {
+        seek(m_playbackPositionMs);
+    } else if (m_playbackState == PlaybackState::Playing && m_audioStarted) {
         beginActiveOutputSwitch(ActiveOutputSwitchTrigger::DeviceSelection,
                                 QStringLiteral("device selection changed"));
     }
@@ -310,7 +312,9 @@ void LinuxAlsaAudioPlayer::refreshOutputConfiguration(bool force)
                           .arg(force)
                           .arg(static_cast<int>(m_playbackState)));
 
-    if (m_playbackState == PlaybackState::Playing && m_audioStarted) {
+    if (m_playbackState == PlaybackState::Paused && m_audioStarted) {
+        seek(m_playbackPositionMs);
+    } else if (m_playbackState == PlaybackState::Playing && m_audioStarted) {
         beginActiveOutputSwitch(ActiveOutputSwitchTrigger::OutputRefresh,
                                 QStringLiteral("output configuration refresh"));
     }

@@ -30,6 +30,8 @@ public:
     QString backendName() const override;
     QString decoderName() const override;
     bool exclusiveModeEnabled() const override;
+    bool hasActiveOutput() const { return m_audioStarted; }
+    bool isExclusiveOutputActive() const { return m_audioStarted && m_exclusiveOutputActive; }
     void setExclusiveModeEnabled(bool enabled) override;
     bool exactPlaybackEnabled() const override;
     void setExactPlaybackEnabled(bool enabled) override;
@@ -48,6 +50,7 @@ public:
 
     QList<QAudioDevice> availableOutputDevices() const override;
     QList<AudioOutputDeviceInfo> availableOutputDeviceInfos() const override;
+    static QList<AudioOutputDeviceInfo> enumerateAlsaOutputDevices();
     QString outputDeviceDescription() const override;
     QAudioFormat outputFormat() const override;
     int outputDeviceBitDepth() const override;
@@ -99,8 +102,7 @@ private:
     void closeAlsaDevice();
     QAudioDevice resolveOutputDevice(bool *usesDefault = nullptr) const;
     AudioOutputDeviceInfo resolveOutputDeviceInfo(bool *usesDefault = nullptr) const;
-    QList<AudioOutputDeviceInfo> enumerateAlsaOutputDevices() const;
-    QAudioFormat probeAlsaDevicePreferredFormat(const QString &deviceName) const;
+    static QAudioFormat probeAlsaDevicePreferredFormat(const QString &deviceName);
     QString channelLayoutForCount(int channelCount) const;
     QString rawInputFormatForSource() const;
     PcmStreamFormat decoderFormatForOutput(const PcmStreamFormat &outputFormat) const;
@@ -140,6 +142,7 @@ private:
     int m_sourceBitDepth = 0;
 
     QString m_outputDeviceDescription;
+    bool m_exclusiveOutputActive = false;
     QAudioFormat m_outputFormat;
     PcmStreamFormat m_outputPcmFormat;
     PcmStreamFormat m_decoderPcmFormat;

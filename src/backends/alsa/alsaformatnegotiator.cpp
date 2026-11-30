@@ -7,29 +7,47 @@ AlsaNegotiationResult AlsaFormatNegotiator::negotiate(snd_pcm_t *handle,
                                                       int sourceSampleRate,
                                                       int sourceBitDepth,
                                                       int sourceChannelCount,
+                                                      bool sourceFloat32,
                                                       bool exclusiveMode,
                                                       bool exactMode)
 {
     AlsaNegotiationResult result;
 
-    auto rates = sampleRateCandidates(sourceSampleRate, exactMode);
-    auto formats = formatCandidates(sourceBitDepth, exactMode);
-    auto channels = channelCandidates(sourceChannelCount);
+    const auto rates = sampleRateCandidates(sourceSampleRate, exclusiveMode || exactMode);
+    const auto formats = formatCandidates(sourceBitDepth, sourceFloat32);
+    const auto channels = channelCandidates(sourceChannelCount);
 
-    for (unsigned int rate : rates) {
+    auto tryCandidates = [&](unsigned int rate, unsigned int ch) {
+        for (const auto &fmt : formats) {
+            if (configureFormat(handle, fmt.alsaFormat, rate, ch)) {
+                result.success = true;
+                result.alsaFormat = fmt.alsaFormat;
+                result.actualRate = rate;
+                result.actualChannels = ch;
+                result.exclusiveMode = exclusiveMode;
+
+                result.qtFormat.setSampleRate(rate);
+                result.qtFormat.setChannelCount(ch);
+                result.qtFormat.setSampleFormat(fmt.qtFormat);
+
+                return true;
+            }
+        }
+        return false;
+    };
+
+    if (exclusiveMode && exactMode) {
         for (unsigned int ch : channels) {
-            for (const auto &fmt : formats) {
-                if (testFormat(handle, fmt.alsaFormat, rate, ch)) {
-                    result.success = true;
-                    result.alsaFormat = fmt.alsaFormat;
-                    result.actualRate = rate;
-                    result.actualChannels = ch;
-                    result.exclusiveMode = exclusiveMode;
-
-                    result.qtFormat.setSampleRate(rate);
-                    result.qtFormat.setChannelCount(ch);
-                    result.qtFormat.setSampleFormat(fmt.qtFormat);
-
+            for (unsigned int rate : rates) {
+                if (tryCandidates(rate, ch)) {
+                    return result;
+                }
+            }
+        }
+    } else {
+        for (unsigned int rate : rates) {
+            for (unsigned int ch : channels) {
+                if (tryCandidates(rate, ch)) {
                     return result;
                 }
             }
@@ -66,11 +84,17 @@ QList<unsigned int> AlsaFormatNegotiator::sampleRateCandidates(int sourceRate, b
     return candidates;
 }
 
-QList<AlsaFormatCandidate> AlsaFormatNegotiator::formatCandidates(int sourceBitDepth, bool exactMode)
+QList<AlsaFormatCandidate> AlsaFormatNegotiator::formatCandidates(int sourceBitDepth, bool sourceFloat32)
 {
     QList<AlsaFormatCandidate> candidates;
+    if (sourceFloat32) {
+        candidates << AlsaFormatCandidate{SND_PCM_FORMAT_FLOAT_LE, QAudioFormat::Float, 32, QStringLiteral("FLOAT_LE")};
+    }
 
     switch (sourceBitDepth) {
+    case 8:
+        candidates << AlsaFormatCandidate{SND_PCM_FORMAT_U8, QAudioFormat::UInt8, 8, QStringLiteral("U8")};
+        break;
     case 16:
         candidates << AlsaFormatCandidate{SND_PCM_FORMAT_S16_LE, QAudioFormat::Int16, 16, QStringLiteral("S16_LE")};
         break;
@@ -81,24 +105,24 @@ QList<AlsaFormatCandidate> AlsaFormatNegotiator::formatCandidates(int sourceBitD
         break;
     case 32:
         candidates << AlsaFormatCandidate{SND_PCM_FORMAT_S32_LE, QAudioFormat::Int32, 32, QStringLiteral("S32_LE")};
-        candidates << AlsaFormatCandidate{SND_PCM_FORMAT_FLOAT_LE, QAudioFormat::Float, 32, QStringLiteral("FLOAT_LE")};
         break;
     default:
         candidates << AlsaFormatCandidate{SND_PCM_FORMAT_S32_LE, QAudioFormat::Int32, 32, QStringLiteral("S32_LE")};
         break;
     }
 
-    if (!exactMode) {
-        auto addIfMissing = [&](const AlsaFormatCandidate &c) {
-            if (!candidates.contains(c)) {
-                candidates << c;
-            }
-        };
-        addIfMissing({SND_PCM_FORMAT_S24_3LE, QAudioFormat::Int32, 24, QStringLiteral("S24_3LE")});
-        addIfMissing({SND_PCM_FORMAT_S24_LE, QAudioFormat::Int32, 24, QStringLiteral("S24_LE")});
-        addIfMissing({SND_PCM_FORMAT_S32_LE, QAudioFormat::Int32, 32, QStringLiteral("S32_LE")});
-        addIfMissing({SND_PCM_FORMAT_S16_LE, QAudioFormat::Int16, 16, QStringLiteral("S16_LE")});
-        addIfMissing({SND_PCM_FORMAT_FLOAT_LE, QAudioFormat::Float, 32, QStringLiteral("FLOAT_LE")});
+    const QList<AlsaFormatCandidate> compatibleFormats{
+        {SND_PCM_FORMAT_S24_3LE, QAudioFormat::Int32, 24, QStringLiteral("S24_3LE")},
+        {SND_PCM_FORMAT_S24_LE, QAudioFormat::Int32, 24, QStringLiteral("S24_LE")},
+        {SND_PCM_FORMAT_S32_LE, QAudioFormat::Int32, 32, QStringLiteral("S32_LE")},
+        {SND_PCM_FORMAT_FLOAT_LE, QAudioFormat::Float, 32, QStringLiteral("FLOAT_LE")},
+        {SND_PCM_FORMAT_S16_LE, QAudioFormat::Int16, 16, QStringLiteral("S16_LE")},
+        {SND_PCM_FORMAT_U8, QAudioFormat::UInt8, 8, QStringLiteral("U8")},
+    };
+    for (const auto &format : compatibleFormats) {
+        if (!candidates.contains(format)) {
+            candidates.append(format);
+        }
     }
 
     return candidates;
@@ -122,8 +146,8 @@ QList<unsigned int> AlsaFormatNegotiator::channelCandidates(int sourceChannels)
     return candidates;
 }
 
-bool AlsaFormatNegotiator::testFormat(snd_pcm_t *handle, snd_pcm_format_t format,
-                                      unsigned int rate, unsigned int channels)
+bool AlsaFormatNegotiator::configureFormat(snd_pcm_t *handle, snd_pcm_format_t format,
+                                           unsigned int rate, unsigned int channels)
 {
     snd_pcm_hw_params_t *params;
     snd_pcm_hw_params_alloca(&params);
@@ -153,6 +177,13 @@ bool AlsaFormatNegotiator::testFormat(snd_pcm_t *handle, snd_pcm_format_t format
         return false;
     }
 
+    if (snd_pcm_hw_params(handle, params) < 0) {
+        return false;
+    }
+    if (snd_pcm_prepare(handle) < 0) {
+        snd_pcm_hw_free(handle);
+        return false;
+    }
     return true;
 }
 

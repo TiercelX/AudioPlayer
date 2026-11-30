@@ -134,6 +134,23 @@ PCM、自然结束及设备或解码错误。日志与报告写在输出目录�
 
 ## 验证 ALSA 设备
 
+桌面「播放 → 输出设备」菜单显示原生 ALSA 的 `hw:` 和 `plughw:` 设备。
+选择「默认输出设备」时，共享播放使用 `default`。开启「独占模式」后
+会尝试直接使用硬件 PCM，默认目标为 `hw:0`。播放器先尝试源格式，再尝试
+同设备能够配置的 PCM 格式。打开或格式协商失败时回退到 `plughw:`，再尝试
+`default`。「精确播放」默认开启，兼容协商时优先保留源声道数。
+播放期间「媒体信息」会显示实际打开的设备、输出模式和格式。
+
+脚本可以先导出清单，再按同一份清单的序号选择设备：
+
+```bash
+QT_QPA_PLATFORM=offscreen ./build-linux/AudioPlayer --output-devices-json devices.json
+./build-linux/AudioPlayer --output-device-index 0 --exclusive-mode sample.wav
+```
+
+序号从 0 开始，`-1` 代表默认设备。清单的 `alsa` 数组包含设备序号、
+十六进制设备 ID、描述和 PCM 类型，格式探测不可用时 `format` 为 `null`。
+
 ### 查看声卡信息
 
 ```bash

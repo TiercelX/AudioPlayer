@@ -176,6 +176,9 @@ MainWindow::MainWindow(QWidget *parent)
     m_outputDeviceActionGroup->setExclusive(true);
     connect(m_outputDeviceActionGroup, &QActionGroup::triggered,
             this, &MainWindow::selectOutputDeviceAction);
+#if defined(Q_OS_LINUX)
+    connect(m_outputDeviceMenu, &QMenu::aboutToShow, this, &MainWindow::rebuildOutputDeviceMenu);
+#endif
 
     m_exclusiveModeAction = playbackMenu->addAction(tr("独占模式"));
     m_exclusiveModeAction->setCheckable(true);
@@ -184,6 +187,9 @@ MainWindow::MainWindow(QWidget *parent)
         m_exclusiveModeAction->setChecked(false);
     }
     connect(m_exclusiveModeAction, &QAction::toggled, this, [this](bool checked) {
+#if defined(Q_OS_LINUX)
+        setAlsaExclusiveMode(checked);
+#else
         if (!m_player) {
             return;
         }
@@ -214,9 +220,13 @@ MainWindow::MainWindow(QWidget *parent)
             QSignalBlocker blocker(m_exactPlaybackAction);
             m_exactPlaybackAction->setChecked(false);
         }
+#endif
     });
 
     m_stabilityModeAction = playbackMenu->addAction(tr("稳定模式（高缓冲）"));
+#if defined(Q_OS_LINUX)
+    m_stabilityModeAction->setVisible(false);
+#endif
     m_stabilityModeAction->setCheckable(true);
     {
         QSignalBlocker blocker(m_stabilityModeAction);
@@ -255,7 +265,11 @@ MainWindow::MainWindow(QWidget *parent)
     m_exactPlaybackAction = playbackMenu->addAction(tr("精确播放"));
     m_exactPlaybackAction->setCheckable(true);
     m_exactPlaybackAction->setEnabled(false);
+#if defined(Q_OS_LINUX)
+    m_exactPlaybackAction->setStatusTip(tr("ALSA 独占模式下优先匹配源采样率、位深和声道数"));
+#else
     m_exactPlaybackAction->setStatusTip(tr("独占模式/ASIO 下优先匹配源采样率、位深和声道数。共享模式下无效"));
+#endif
     {
         QSettings settings(MainWindowHelpers::kSettingsOrganization,
                            MainWindowHelpers::kSettingsApplication);
@@ -566,6 +580,9 @@ void MainWindow::replacePlayer(AudioPlayerBackend::BackendId backendId)
     m_player->setStabilityModeEnabled(false);
     m_player->setExclusiveModeEnabled(false);
     if (m_exactPlaybackAction) {
+#if defined(Q_OS_LINUX)
+        m_player->setExactPlaybackEnabled(false);
+#else
         const bool stored = m_exactPlaybackAction->property("storedChecked").toBool();
         m_exactPlaybackAction->setEnabled(true);
         {
@@ -573,6 +590,7 @@ void MainWindow::replacePlayer(AudioPlayerBackend::BackendId backendId)
             m_exactPlaybackAction->setChecked(stored);
         }
         m_player->setExactPlaybackEnabled(stored);
+#endif
     }
     m_mediaInfoDialog->setBackendName(m_player->backendName());
     m_mediaInfoDialog->setDecoderName(m_player->decoderName());

@@ -48,6 +48,9 @@ public:
     bool selectOutputDeviceByIndex(int index);
     bool selectAsioOutputDeviceByIndex(int index);
     void switchToWasapiMode(bool exclusiveMode, bool stabilityMode);
+#if defined(Q_OS_LINUX)
+    void setAlsaExclusiveMode(bool enabled);
+#endif
 
 private:
     void closeEvent(QCloseEvent *event) override;

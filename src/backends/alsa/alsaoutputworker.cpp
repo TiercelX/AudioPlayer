@@ -26,6 +26,8 @@ PcmSampleEncoding alsaFormatToPcmEncoding(snd_pcm_format_t fmt)
         return PcmSampleEncoding::Int32;
     case SND_PCM_FORMAT_FLOAT_LE:
         return PcmSampleEncoding::Float32;
+    case SND_PCM_FORMAT_U8:
+        return PcmSampleEncoding::UInt8;
     default:
         return PcmSampleEncoding::Unknown;
     }
@@ -128,6 +130,7 @@ void AlsaOutputWorker::setVolume(qreal volume)
 void AlsaOutputWorker::run()
 {
     const int bufferFrameSize = m_bufferFormat.bytesPerFrame();
+    const char silenceByte = m_alsaFormat == SND_PCM_FORMAT_U8 ? static_cast<char>(0x80) : 0;
     bool primed = false;
     qint64 previousPositionMs = 0;
     while (m_running) {
@@ -165,7 +168,7 @@ void AlsaOutputWorker::run()
 
         if (m_startupSilenceFrames > 0) {
             const int silenceBytes = static_cast<int>(m_startupSilenceFrames * m_frameSize);
-            QByteArray silence(silenceBytes, 0);
+            QByteArray silence(silenceBytes, silenceByte);
             snd_pcm_sframes_t written = snd_pcm_writei(m_handle, silence.constData(), m_startupSilenceFrames);
             if (written < 0) {
                 if (handleXrun(written) < 0) {
@@ -185,7 +188,7 @@ void AlsaOutputWorker::run()
             if (staleRead) {
                 continue;
             }
-            QByteArray silence(static_cast<int>(m_warmupDiscardFrames * m_frameSize), 0);
+            QByteArray silence(static_cast<int>(m_warmupDiscardFrames * m_frameSize), silenceByte);
             snd_pcm_sframes_t written = snd_pcm_writei(m_handle, silence.constData(), m_warmupDiscardFrames);
             if (written < 0) {
                 if (handleXrun(written) < 0) {

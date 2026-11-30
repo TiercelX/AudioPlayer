@@ -2,6 +2,21 @@
 
 本文件跟踪 Linux ALSA 音频后端的开发进度和已知问题。
 
+## 桌面输出控制与设备清单
+
+- 桌面输出菜单、`--output-device-index` 和 `--output-devices-json` 共用
+  原生 ALSA 枚举。独占开关接入 ALSA，精确播放在独占模式下可用。
+  暂停时更改设备或模式会释放旧管线，恢复时按当前位置打开新配置。
+- `scripts/test-linux-playback.py` 通过虚拟 `hw:Virtual` 检查 JSON
+  设备索引、按索引启动独占路径和自然结束。真实声卡独占及热插拔仍待实测。
+
+## 独占格式协商与回退
+
+- ALSA 先尝试源 PCM，再实际配置同设备的兼容候选。直接 PCM 无法打开或
+  不接受候选时，尝试 `plughw:` 和 `default`。媒体信息显示实际输出模式。
+- `scripts/test-linux-playback.py` 用虚拟 ALSA 验证同设备的整型到浮点
+  回退，以及直接 PCM 能打开但拒绝所有候选时转到兼容输出。
+
 ## 当前验证：2026-11-29（Linux 终端播放器）
 
 - `AudioPlayer --cli [source]` 通过 Qt Core 启动 Linux ALSA 和内置 libav。

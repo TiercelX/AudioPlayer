@@ -11,6 +11,8 @@ AudioPlayerBackend::BackendId systemOutputBackendId()
 {
 #if defined(Q_OS_WINDOWS)
     return AudioPlayerBackend::BackendId::WindowsWasapi;
+#elif defined(Q_OS_LINUX)
+    return AudioPlayerBackend::BackendId::LinuxAlsa;
 #else
     return AudioPlayerBackend::BackendId::Ffmpeg;
 #endif
