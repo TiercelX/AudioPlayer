@@ -159,10 +159,12 @@ private:
     bool shouldAttemptOutputRecovery(QAudio::State state, QtAudio::Error error) const;
     void startAudioOutputIfReady();
     void startPipeline(qint64 startPositionMs, PipelineStartupProfile startupProfile);
+    QByteArray startPipelineAttempt(qint64 startPositionMs, PipelineStartupProfile startupProfile,
+                                    const QList<QByteArray> &rejectedExclusiveFormats);
     QStringList prepareDecoderArgs(qint64 startPositionMs, int sessionId,
                                     const QAudioDevice &device,
                                     bool useLibavDecoder, bool realtimeDecode) const;
-    void configureAudioWorker(int sessionId, const QAudioDevice &device,
+    bool configureAudioWorker(int sessionId, const QAudioDevice &device,
                               qsizetype sinkBufferSize,
                               bool startMutedForFadeIn, bool injectStartupSilence,
                               bool discardWarmupFrames, quint32 startupSilenceMsOverride,
@@ -170,7 +172,7 @@ private:
                               int streamFadeInDelayMs,
                               const ActiveSwitchBoundaryPolicy &activeSwitchBoundaryPolicy,
                               const WasapiArtifactTrackingConfig &artifactTracking,
-                              bool requestedExclusiveMode,
+                              bool selectedExclusiveMode,
                               bool activeSwitchRebuildStartup,
                               PipelineStartupProfile startupProfile,
                               bool spatialStaticBedRequested);
@@ -215,7 +217,9 @@ private:
     QAudioDevice resolveOutputDevice(bool *usesDefault = nullptr) const;
     QAudioFormat selectOutputFormat(QString *deviceDescription,
                                     QByteArray *waveFormatData = nullptr,
-                                    PcmStreamFormat *pcmFormat = nullptr) const;
+                                    PcmStreamFormat *pcmFormat = nullptr,
+                                    const QList<QByteArray> &rejectedExclusiveFormats = {},
+                                    bool *selectedExclusiveMode = nullptr) const;
     bool selectExclusiveFormat(IAudioClient *audioClient,
                                const QAudioDevice &device,
                                const PcmStreamFormat &mixPcmFormat,
@@ -223,6 +227,7 @@ private:
                                const QList<int> &channelCandidates,
                                int preferredChannelCount,
                                unsigned long preferredChannelMask,
+                               const QList<QByteArray> &rejectedExclusiveFormats,
                                QAudioFormat *outFormat,
                                QByteArray *outWaveFormatData,
                                PcmStreamFormat *outPcmFormat) const;

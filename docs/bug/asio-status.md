@@ -19,6 +19,16 @@ regressions. Keep durable workflow rules in `AGENTS.md` and `docs/dev/*.md`.
 - Diagnostics and evidence layers: `docs/dev/diagnostics.md`
 - Git and release workflow: `docs/dev/release-workflow.md`
 
+## Confirmed ASIO sample rate
+
+- Output startup checks each rate candidate with `canSampleRate`, applies it
+  with `setSampleRate`, and confirms it with `getSampleRate`. A rejection or a
+  readback mismatch advances to the next candidate.
+- When the selected driver keeps its externally clocked rate, a valid final
+  readback can be used for decoding and playback. Without a confirmed rate,
+  startup returns through the existing driver failure path. Driver-specific
+  playback still requires an ASIO device test.
+
 ## Status refresh: 2026-06-30 (shared libav Creative reorder alignment)
 
 - **Shared decoder change**: `LibavSeekDecoderWorker` now applies Creative
